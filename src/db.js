@@ -1,0 +1,224 @@
+// SQLite storage using Node's built-in driver (node:sqlite), so there is no
+// native module to compile. All SQL lives in this file.
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS ndr_events (
+  event_id     TEXT PRIMARY KEY,
+  awb          TEXT NOT NULL,
+  reason_code  TEXT,
+  attempt      INTEGER,
+  raw          TEXT NOT NULL,
+  received_at  TEXT NOT NULL,
+  conversation_id TEXT
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id               TEXT PRIMARY KEY,
+  awb              TEXT NOT NULL,
+  tms_key_hash     TEXT NOT NULL,
+  brand            TEXT,
+  reason           TEXT NOT NULL,
+  reason_code      TEXT,
+  ndr_attempt      INTEGER DEFAULT 1,
+  language         TEXT NOT NULL DEFAULT 'en',
+  state            TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'active',
+  mode             TEXT NOT NULL DEFAULT 'agent',
+  channel          TEXT NOT NULL DEFAULT 'webchat',
+  draft            TEXT NOT NULL DEFAULT '{}',
+  outcome          TEXT,
+  shipment         TEXT NOT NULL,
+  customer_phone   TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  last_customer_at TEXT,
+  last_agent_at    TEXT,
+  reminder_sent_at TEXT,
+  voice_called_at  TEXT,
+  resolved_at      TEXT,
+  unclear_count    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_conv_awb ON conversations(awb);
+CREATE TABLE IF NOT EXISTS messages (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT NOT NULL,
+  sender          TEXT NOT NULL,   -- customer | agent | ops | system
+  text            TEXT NOT NULL,
+  text_masked     TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id);
+CREATE TABLE IF NOT EXISTS timeline (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  awb             TEXT NOT NULL,
+  conversation_id TEXT,
+  type            TEXT NOT NULL,
+  detail          TEXT NOT NULL DEFAULT '{}',
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tl_awb ON timeline(awb);
+CREATE TABLE IF NOT EXISTS tms_writes (
+  idempotency_key TEXT PRIMARY KEY,
+  awb             TEXT NOT NULL,
+  action          TEXT NOT NULL,
+  payload         TEXT NOT NULL,
+  status          TEXT NOT NULL,   -- pending | succeeded | failed
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  reconciled      INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS llm_usage (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT,
+  model           TEXT,
+  input_tokens    INTEGER,
+  output_tokens   INTEGER,
+  cost_inr        REAL,
+  created_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS opt_outs (
+  phone      TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kv (
+  k TEXT PRIMARY KEY,
+  v TEXT
+);
+`;
+
+const nowIso = () => new Date().toISOString();
+const json = (v) => JSON.stringify(v ?? null);
+const parse = (s, fallback = null) => { try { return s == null ? fallback : JSON.parse(s); } catch { return fallback; } };
+export const hashKey = (key) => crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 16);
+
+function rowToConversation(r) {
+  if (!r) return null;
+  return { ...r, draft: parse(r.draft, {}), outcome: parse(r.outcome), shipment: parse(r.shipment, {}) };
+}
+
+export function openDb(file = ':memory:') {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec(SCHEMA);
+
+  const repo = {
+    raw: db,
+
+    // ---------- conversations ----------
+    createConversation(c) {
+      const t = nowIso();
+      db.prepare(`INSERT INTO conversations (id, awb, tms_key_hash, brand, reason, reason_code, ndr_attempt, language, state, status, mode, channel, draft, shipment, customer_phone, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'agent', ?, ?, ?, ?, ?, ?)`)
+        .run(c.id, c.awb, c.tmsKeyHash, c.brand, c.reason, c.reasonCode, c.ndrAttempt || 1, c.language, c.state, c.channel || 'webchat', json(c.draft || {}), json(c.shipment), c.customerPhone || null, t, t);
+      return repo.getConversation(c.id);
+    },
+    getConversation(id) {
+      return rowToConversation(db.prepare('SELECT * FROM conversations WHERE id = ?').get(id));
+    },
+    findActiveConversation(awb, tmsKeyHash) {
+      return rowToConversation(db.prepare(`SELECT * FROM conversations WHERE awb = ? AND tms_key_hash = ? AND status IN ('active','needs_human') ORDER BY created_at DESC LIMIT 1`).get(awb, tmsKeyHash));
+    },
+    updateConversation(id, fields) {
+      const cols = Object.keys(fields);
+      if (!cols.length) return;
+      const values = cols.map((k) => (['draft', 'outcome', 'shipment'].includes(k) ? json(fields[k]) : fields[k]));
+      db.prepare(`UPDATE conversations SET ${cols.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...values, nowIso(), id);
+    },
+    listConversations({ status, reason, language, brand, mode, q, limit = 200 } = {}) {
+      const where = [];
+      const args = [];
+      if (status) { where.push('status = ?'); args.push(status); }
+      if (reason) { where.push('reason = ?'); args.push(reason); }
+      if (language) { where.push('language = ?'); args.push(language); }
+      if (brand) { where.push('brand = ?'); args.push(brand); }
+      if (mode) { where.push('mode = ?'); args.push(mode); }
+      if (q) { where.push('(awb LIKE ? OR id LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
+      const sql = `SELECT * FROM conversations ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY updated_at DESC LIMIT ?`;
+      return db.prepare(sql).all(...args, limit).map(rowToConversation);
+    },
+    // Conversations the scheduler should look at (agent spoke last, customer silent).
+    listAwaitingCustomer() {
+      return db.prepare(`SELECT * FROM conversations WHERE status = 'active' AND mode = 'agent'
+        AND last_agent_at IS NOT NULL AND (last_customer_at IS NULL OR last_customer_at < last_agent_at)`).all().map(rowToConversation);
+    },
+
+    // ---------- messages ----------
+    addMessage(conversationId, sender, text, textMasked) {
+      const t = nowIso();
+      db.prepare('INSERT INTO messages (conversation_id, sender, text, text_masked, created_at) VALUES (?, ?, ?, ?, ?)').run(conversationId, sender, text, textMasked, t);
+      return t;
+    },
+    getMessages(conversationId, { afterId = 0 } = {}) {
+      return db.prepare('SELECT * FROM messages WHERE conversation_id = ? AND id > ? ORDER BY id').all(conversationId, afterId);
+    },
+
+    // ---------- timeline ----------
+    addTimeline(awb, conversationId, type, detail = {}) {
+      db.prepare('INSERT INTO timeline (awb, conversation_id, type, detail, created_at) VALUES (?, ?, ?, ?, ?)').run(awb, conversationId, type, json(detail), nowIso());
+    },
+    getTimeline(awb) {
+      return db.prepare('SELECT * FROM timeline WHERE awb = ? ORDER BY id').all(awb).map((r) => ({ ...r, detail: parse(r.detail, {}) }));
+    },
+
+    // ---------- TMS write ledger (idempotency) ----------
+    getWrite(key) {
+      const r = db.prepare('SELECT * FROM tms_writes WHERE idempotency_key = ?').get(key);
+      return r ? { ...r, payload: parse(r.payload) } : null;
+    },
+    beginWrite(key, { awb, action, payload }) {
+      const t = nowIso();
+      db.prepare(`INSERT INTO tms_writes (idempotency_key, awb, action, payload, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)
+        ON CONFLICT(idempotency_key) DO UPDATE SET status = CASE WHEN status = 'succeeded' THEN status ELSE 'pending' END, updated_at = excluded.updated_at`)
+        .run(key, awb, action, json(payload), t, t);
+    },
+    recordWriteAttempt(key, error = null) {
+      db.prepare('UPDATE tms_writes SET attempts = attempts + 1, last_error = ?, updated_at = ? WHERE idempotency_key = ?').run(error, nowIso(), key);
+    },
+    finishWrite(key, status, { reconciled = false, error = null } = {}) {
+      db.prepare('UPDATE tms_writes SET status = ?, reconciled = ?, last_error = COALESCE(?, last_error), updated_at = ? WHERE idempotency_key = ?').run(status, reconciled ? 1 : 0, error, nowIso(), key);
+    },
+    listWrites(awb) {
+      return db.prepare('SELECT * FROM tms_writes WHERE awb = ? ORDER BY created_at').all(awb).map((r) => ({ ...r, payload: parse(r.payload) }));
+    },
+
+    // ---------- NDR events ----------
+    insertNdrEvent(e) {
+      const r = db.prepare('INSERT OR IGNORE INTO ndr_events (event_id, awb, reason_code, attempt, raw, received_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(e.event_id, e.awb, e.reason_code || null, e.attempt_number || 1, json(e), nowIso());
+      return r.changes > 0;
+    },
+    listNdrEvents({ pending = false, limit = 100 } = {}) {
+      return db.prepare(`SELECT * FROM ndr_events ${pending ? 'WHERE conversation_id IS NULL' : ''} ORDER BY received_at, event_id LIMIT ?`).all(limit).map((r) => ({ ...r, raw: parse(r.raw) }));
+    },
+    linkNdrEvent(eventId, conversationId) {
+      db.prepare('UPDATE ndr_events SET conversation_id = ? WHERE event_id = ?').run(conversationId, eventId);
+    },
+    countNdrEvents() {
+      return db.prepare('SELECT COUNT(*) AS total, SUM(conversation_id IS NULL) AS pending FROM ndr_events').get();
+    },
+
+    // ---------- LLM usage ----------
+    addLlmUsage(conversationId, model, inputTokens, outputTokens, costInr) {
+      db.prepare('INSERT INTO llm_usage (conversation_id, model, input_tokens, output_tokens, cost_inr, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(conversationId, model, inputTokens, outputTokens, costInr, nowIso());
+    },
+
+    // ---------- opt-outs ----------
+    isOptedOut(phone) {
+      return !!phone && !!db.prepare('SELECT 1 FROM opt_outs WHERE phone = ?').get(phone);
+    },
+    optOut(phone) {
+      if (phone) db.prepare('INSERT OR IGNORE INTO opt_outs (phone, created_at) VALUES (?, ?)').run(phone, nowIso());
+    },
+
+    // ---------- key/value ----------
+    getKv(k) { return db.prepare('SELECT v FROM kv WHERE k = ?').get(k)?.v ?? null; },
+    setKv(k, v) { db.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v); },
+  };
+  return repo;
+}
