@@ -4,3 +4,4 @@ data/*.db
 data/*.db-*
 eval/report.*
 .DS_Store
+eval/report-*

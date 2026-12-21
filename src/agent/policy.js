@@ -122,6 +122,8 @@ export function decide({ conv, u, brand, today }) {
   // Giving a day inside the prepaid or address flow is part of that flow, not a switch.
   // (An address flow with nothing collected yet is left: the customer just wants a new day.)
   if (newFlow === 'reschedule' && intent === 'reschedule' && (d.type === 'prepaid' || (d.type === 'address' && d.line1))) newFlow = null;
+  // ...unless the customer takes back the online payment ("nahi, cash hi dunga").
+  if (d.type === 'prepaid' && u.paysCash) newFlow = 'reschedule';
   if (!newFlow && (u.date || u.slot) && (!d.type || d.type === 'rto')) newFlow = 'reschedule';
   if (!newFlow && u.addressText && d.type !== 'address') newFlow = 'address';
   if (newFlow && newFlow !== d.type) {

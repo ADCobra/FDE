@@ -38,14 +38,16 @@ const LEX = {
     ['agent', 'human', 'real person', 'person', 'executive', 'customer care', 'call me', 'talk to (?:someone|somebody|a person)', 'speak to', 'manager', 'supervisor', 'insaan', 'baat karni', 'baat karao', 'call karo'],
     ['बात करनी', 'बात कराओ', 'एजेंट', 'कॉल करो', 'அதிகாரி', 'பேச வேண்டும்', 'அழைக்கவும்']),
   yes: lexicon(
-    ['yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'okk', 'sure', 'correct', 'confirm\\w*', 'right', 'done', 'fine', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek hai', 'thik hai', 'sahi', 'sahi hai', 'bilkul', 'aama', 'aamaa', 'ama', 'seri', 'sari', 'yes da', 'k'],
-    ['हाँ', 'हां', 'जी', 'ठीक', 'सही', 'बिल्कुल', 'ஆமாம்', 'ஆம்', 'சரி', 'ஓகே']),
+    ['yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'okk', 'sure', 'correct', 'confirm\\w*', 'right', 'done', 'fine', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek hai', 'thik hai', 'sahi', 'sahi hai', 'bilkul', 'aama', 'aamaa', 'ama', 'seri', 'sari', 'yes da', 'k', 'sounds good', 'perfect', 'great', 'go ahead', 'works', 'alright', 'cool', 'chalega', 'chalo'],
+    ['हाँ', 'हां', 'जी', 'ठीक', 'सही', 'बिल्कुल', 'ஆமாம்', 'ஆம்', 'சரி', 'ஓகே', '👍', '👌', '✅']),
   no: lexicon(
     ['no', 'nope', 'nah', 'not correct', 'wrong', 'incorrect', 'nahi', 'nahin', 'na', 'galat', 'illa', 'illai', 'thappu'],
     ['नहीं', 'ना', 'गलत', 'இல்லை', 'தவறு']),
   ordered: lexicon(['i ordered', 'i did', 'my order', 'maine kiya', 'maine order kiya', 'naan order panninen'], ['मैंने किया', 'मैंने ऑर्डर किया', 'நான் ஆர்டர் செய்தேன்']),
   greeting: lexicon(['hi', 'hello', 'hey', 'hii+', 'namaste', 'namaskar', 'vanakkam', 'good (?:morning|evening|afternoon)'], ['नमस्ते', 'வணக்கம்']),
   offTopic: lexicon(['weather', 'cricket', 'match', 'score', 'movie', 'joke', 'politics', 'news', 'who are you', 'what is your name', 'mausam', 'film'], ['मौसम', 'क्रिकेट', 'वानிலை', 'வானிலை', 'கிரிக்கெட்', 'படம்']),
+  // "I'll pay cash after all": takes a customer back out of the prepaid flow.
+  cash: lexicon(['cash', 'cod', 'nakad', 'naqad', 'cash on delivery', 'kaasu', 'panam'], ['नकद', 'कैश', 'நேரடியாக பணம்', 'கேஷ்', 'ரொக்கம்']),
   noLandmark: lexicon(['no landmark', 'none', 'nothing', 'nil', 'no', 'nahi', 'koi nahi', 'illa', 'illai', 'onnum illa'], ['कोई नहीं', 'नहीं', 'இல்லை', 'எதுவும் இல்லை']),
 };
 
@@ -119,7 +121,7 @@ export function parseSlot(text) {
   }
   if (has(t, ['morning', 'subah', 'subha', 'savere', 'kaalai', 'kalai', 'kaalaila', 'kalaila', 'before noon']) || /सुबह|காலை/.test(t)) return 'MORNING';
   if (has(t, ['afternoon', 'noon', 'lunch', 'dopahar', 'dophar', 'madhiyam', 'mathiyam', 'madhiyanam']) || /दोपहर|மதியம்/.test(t)) return 'AFTERNOON';
-  if (has(t, ['evening', 'night', 'tonight', 'shaam', 'sham', 'raat', 'maalai', 'saayangalam', 'sayangalam', 'saayankalam', 'after office']) || /शाम|रात|மாலை|இரவு/.test(t)) return 'EVENING';
+  if (has(t, ['evening', 'night', 'tonight', 'shaam', 'sham', 'raat', 'maalai', 'saayangalam', 'sayangalam', 'saayankalam', 'after office', 'evng', 'eve', 'evenin']) || /शाम|रात|மாலை|இரவு|சாயங்காலம்|சாயந்திரம்/.test(t)) return 'EVENING';
   if (has(t, ['any time', 'anytime', 'kabhi bhi', 'koi bhi time', 'endha neramum', 'eppo venalum']) || /किसी भी समय|எப்போது வேண்டுமானாலும்/.test(t)) return 'ANY';
   return null;
 }
@@ -224,6 +226,7 @@ export function understandRules(text, ctx = {}) {
   else if (LEX.offTopic.test(t) || (/\?\s*$/.test(t) && !LEX.reschedule.test(t))) u.intent = 'off_topic';
   else if (LEX.greeting.test(t)) u.intent = 'greeting';
 
+  u.paysCash = LEX.cash.test(t) && !LEX.prepaid.test(t);
   u.wantsHuman = u.intent === 'human';
   if (u.asksMoney && (u.intent === 'off_topic' || u.intent === null)) u.intent = 'money_question';
   return u;
