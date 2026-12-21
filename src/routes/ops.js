@@ -6,6 +6,7 @@ import { listBrands } from '../brands.js';
 import { config } from '../config.js';
 import { tmsClientFor } from '../tms/client.js';
 import { llmEnabled, llmModelName } from '../agent/llm.js';
+import { idempotentWrite } from '../tms/writeback.js';
 
 const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
@@ -69,6 +70,32 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
     res.json(await orchestrator.handleVoiceDigit(req.params.id, String(req.body?.digit || '')));
   }));
 
+  // Write-back proof for the walkthrough: send an already-done write again with
+  // the SAME idempotency key. It must be skipped (deduplicated), and the TMS
+  // must still show exactly one re-attempt.
+  r.post('/writes/:key/replay', wrap(async (req, res) => {
+    const w = db.getWrite(req.params.key);
+    if (!w) return res.status(404).json({ error: 'unknown idempotency key' });
+    const conv = db.listConversations({ q: w.awb })[0];
+    // Use the same TMS key the conversation was started with (kept server-side).
+    const apiKey = (conv && db.getKv(`tmskey:${conv.tms_key_hash}`)) || await ingestor.ownApiKey();
+    const tms = tmsClientFor(apiKey, { baseUrl: config.tms.baseUrl });
+    const result = await idempotentWrite({ tms, db, awb: w.awb, action: w.action, payload: w.payload, key: w.idempotency_key, conversationId: conv?.id || null });
+    const shipment = await tms.getShipment(w.awb).catch(() => null);
+    res.json({ ...result, tms_reattempts: shipment?.reattempts?.length ?? null });
+  }));
+
+  // Live updates for the console (server-sent events): one line per change.
+  r.get('/stream', (req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.flushHeaders();
+    res.write('retry: 3000\n\n');
+    const onChange = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+    db.events.on('change', onChange);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => { clearInterval(ping); db.events.off('change', onChange); });
+  });
+
   r.get('/timeline/:awb', (req, res) => res.json(db.getTimeline(req.params.awb)));
   r.get('/metrics', (req, res) => res.json(computeMetrics(db)));
   r.get('/brands', (req, res) => res.json(listBrands()));
@@ -83,8 +110,9 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
 
   // Current state of the shipment in the TMS (for checking write-backs).
   r.get('/tms/shipments/:awb', wrap(async (req, res) => {
-    const tms = tmsClientFor(await ingestor.ownApiKey(), { baseUrl: config.tms.baseUrl });
-    res.json(await tms.getShipment(req.params.awb));
+    const conv = db.listConversations({ q: req.params.awb })[0];
+    const apiKey = (conv && db.getKv(`tmskey:${conv.tms_key_hash}`)) || await ingestor.ownApiKey();
+    res.json(await tmsClientFor(apiKey, { baseUrl: config.tms.baseUrl }).getShipment(req.params.awb));
   }));
 
   r.get('/config', (req, res) => res.json({

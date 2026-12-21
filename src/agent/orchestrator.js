@@ -302,13 +302,18 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
   // ---------- ops console actions ----------
   function takeover(convId, by = 'ops') {
     const conv = db.getConversation(convId);
+    if (conv.mode === 'human') return;
     db.updateConversation(convId, { mode: 'human', status: conv.status === 'active' ? 'needs_human' : conv.status });
-    db.addTimeline(conv.awb, convId, 'human_takeover', { by });
+    db.addTimeline(conv.awb, convId, 'human_takeover', { by, note: 'bot paused: no automatic replies, reminders or calls' });
+    // Tell the customer a person is here now (shown as a system line in the chat).
+    sendAgent(conv, render('ops_joined', conv.language), 'system');
   }
   function release(convId) {
     const conv = db.getConversation(convId);
+    if (conv.mode !== 'human') return;
     db.updateConversation(convId, { mode: 'agent', status: conv.status === 'needs_human' ? 'active' : conv.status, unclear_count: 0 });
-    db.addTimeline(conv.awb, convId, 'returned_to_agent', {});
+    db.addTimeline(conv.awb, convId, 'returned_to_agent', { note: 'bot resumed' });
+    sendAgent(conv, render('agent_back', conv.language), 'system');
   }
   function opsMessage(convId, text) {
     const conv = db.getConversation(convId);

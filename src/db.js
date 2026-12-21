@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS ndr_events (
@@ -107,8 +108,15 @@ export function openDb(file = ':memory:') {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
 
+  // Emits 'change' { conversationId, kind } after every write, so the ops
+  // console can update live over server-sent events (routes/ops.js /stream).
+  const events = new EventEmitter();
+  events.setMaxListeners(100);
+  const changed = (conversationId, kind) => events.emit('change', { conversationId, kind });
+
   const repo = {
     raw: db,
+    events,
 
     // ---------- conversations ----------
     createConversation(c) {
@@ -116,6 +124,7 @@ export function openDb(file = ':memory:') {
       db.prepare(`INSERT INTO conversations (id, awb, tms_key_hash, brand, reason, reason_code, ndr_attempt, language, state, status, mode, channel, draft, shipment, customer_phone, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'agent', ?, ?, ?, ?, ?, ?)`)
         .run(c.id, c.awb, c.tmsKeyHash, c.brand, c.reason, c.reasonCode, c.ndrAttempt || 1, c.language, c.state, c.channel || 'webchat', json(c.draft || {}), json(c.shipment), c.customerPhone || null, t, t);
+      changed(c.id, 'conversation');
       return repo.getConversation(c.id);
     },
     getConversation(id) {
@@ -129,6 +138,7 @@ export function openDb(file = ':memory:') {
       if (!cols.length) return;
       const values = cols.map((k) => (['draft', 'outcome', 'shipment'].includes(k) ? json(fields[k]) : fields[k]));
       db.prepare(`UPDATE conversations SET ${cols.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...values, nowIso(), id);
+      changed(id, 'conversation');
     },
     listConversations({ status, reason, language, brand, mode, q, limit = 200 } = {}) {
       const where = [];
@@ -152,6 +162,7 @@ export function openDb(file = ':memory:') {
     addMessage(conversationId, sender, text, textMasked) {
       const t = nowIso();
       db.prepare('INSERT INTO messages (conversation_id, sender, text, text_masked, created_at) VALUES (?, ?, ?, ?, ?)').run(conversationId, sender, text, textMasked, t);
+      changed(conversationId, 'message');
       return t;
     },
     getMessages(conversationId, { afterId = 0 } = {}) {
@@ -161,6 +172,7 @@ export function openDb(file = ':memory:') {
     // ---------- timeline ----------
     addTimeline(awb, conversationId, type, detail = {}) {
       db.prepare('INSERT INTO timeline (awb, conversation_id, type, detail, created_at) VALUES (?, ?, ?, ?, ?)').run(awb, conversationId, type, json(detail), nowIso());
+      changed(conversationId, 'timeline');
     },
     getTimeline(awb) {
       return db.prepare('SELECT * FROM timeline WHERE awb = ? ORDER BY id').all(awb).map((r) => ({ ...r, detail: parse(r.detail, {}) }));

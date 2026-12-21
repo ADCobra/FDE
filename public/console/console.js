@@ -44,7 +44,9 @@ async function loadConfig() {
     `<span class="badge ${c.llm ? 'on' : 'off'}">LLM: ${c.llm ? esc(c.llm_model) : 'off (rules)'}</span>`,
     `<span class="badge ${c.eval_hooks ? 'on' : 'off'}">Eval hooks: ${c.eval_hooks ? 'on' : 'off'}</span>`,
     `<span class="badge ${c.voice ? 'on' : ''}">Voice: ${c.voice ? 'Twilio' : 'simulated'}</span>`,
+    '<span class="badge" id="liveBadge">Connecting…</span>',
   ].join('');
+  if (typeof showLive === 'function' && live) showLive();
   const brands = await api('/brands');
   $('#fBrand').innerHTML = '<option value="">All brands</option>' + brands.filter((b) => b.id !== 'default').map((b) => `<option value="${esc(b.id)}">${esc(b.display_name)}</option>`).join('');
 }
@@ -63,6 +65,12 @@ async function loadMetrics() {
     ['Opted out', m.opted_out, `${m.closed_abusive} abusive · ${m.no_response} no reply`],
   ];
   $('#metrics').innerHTML = tiles.map(([k, v, s, hl]) => `<div class="tile ${hl ? 'hl' : ''}"><div class="k">${k}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+  // Per-brand view: rescued %, ₹ saved (RTO cost avoided minus LLM spend).
+  const brands = m.by_brand || [];
+  $('#brands').hidden = !brands.length;
+  $('#brands').innerHTML = `<table><tr><th>Brand</th><th>Contacted</th><th>Rescued</th><th>Rescued %</th><th>RTO</th><th>With a human</th><th>₹ RTO cost avoided</th><th>₹ LLM</th><th>₹ net saved</th></tr>${brands.map((b) => `
+    <tr><td><b>${esc(b.brand)}</b></td><td>${b.contacted}</td><td>${b.rescued}</td><td>${b.rescued_pct}%<span class="bar-mini" style="width:${Math.round(b.rescued_pct * 0.6)}px"></span></td>
+    <td>${b.rto}</td><td>${b.with_human}</td><td>${inr(b.rto_cost_avoided_inr)}</td><td>${inr(b.llm_inr)}</td><td><b>${inr(b.net_saved_inr)}</b></td></tr>`).join('')}</table>`;
   const q = m.ndr_queue || {};
   $('#queue').textContent = `NDR queue: ${q.total || 0} events received from TMS · ${q.pending || 0} waiting to be contacted`;
   const max = Math.max(1, ...m.by_reason.map((r) => r.contacted));
@@ -82,7 +90,7 @@ async function loadList() {
       <span class="who">${esc(c.customer)} · <span style="font-weight:400">${esc(c.awb)}</span></span>
       ${pill(c.status)}
       <span class="meta"><span>${esc(REASON[c.reason] || c.reason)}</span><span>${esc(LANG[c.language] || c.language)}</span><span>${esc(c.brand)}</span><span>${esc(c.city || '')}</span>
-      ${c.outcome ? `<span>→ ${esc(c.outcome)}</span>` : ''}${c.mode === 'human' ? '<span class="human">HUMAN</span>' : ''}<span>${ago(c.updated_at)}</span></span>
+      ${c.outcome ? `<span>→ ${esc(c.outcome)}</span>` : ''}${c.mode === 'human' ? '<span class="paused">⏸ BOT PAUSED</span>' : ''}<span>${ago(c.updated_at)}</span></span>
     </div>`).join('') : '<p class="empty">No conversations match. Click “Start next 5 NDRs” to contact customers.</p>';
 }
 
@@ -109,10 +117,33 @@ function renderTab(d) {
       <h4>Written outcome</h4><pre>${esc(JSON.stringify(d.outcome, null, 2) || 'none yet')}</pre>
       <button class="ghost" data-a="tmsState">Check live TMS state</button><pre data-f="tmsState" hidden></pre>`;
   } else {
-    body.innerHTML = d.writes.length ? d.writes.map((w) => `<div class="write"><b>${esc(w.action)}</b> ${pill(w.status === 'succeeded' ? 'resolved' : w.status === 'failed' ? 'closed_abusive' : 'active').replace(/>[^<]+</, `>${esc(w.status)}<`)}
-      <div>attempts: ${w.attempts}${w.reconciled ? ' · <b>reconciled</b> (response was lost, write found on shipment)' : ''}</div>
-      <div style="color:var(--muted)">key: ${esc(w.idempotency_key)}</div><pre>${esc(JSON.stringify(w.payload))}</pre></div>`).join('') : '<p class="empty">No TMS writes yet.</p>';
+    body.innerHTML = d.writes.length ? d.writes.map((w) => writeCard(w, d.timeline)).join('') : '<p class="empty">No TMS writes yet.</p>';
   }
+}
+
+// One TMS write with its full trace: every attempt, error, read-back and the
+// final result, all tied together by the idempotency key.
+const TRACE = {
+  tms_write_attempt: (e) => ['', `attempt ${e.attempt}: sent (Idempotency-Key header + reference field)`],
+  tms_write_error: (e) => ['bad', `attempt ${e.attempt}: ${e.kind === 'ambiguous' ? `no clear answer (${e.status || 'timeout/network'}) — did it land?` : `${e.kind} ${e.status ?? ''}`} · ${e.ms} ms`],
+  tms_write_readback: (e) => [e.applied ? 'ok' : 'warn', e.applied ? 'read shipment back: change IS there → do not resend' : 'read shipment back: change not there → safe to retry'],
+  tms_write_succeeded: (e) => ['ok', `attempt ${e.attempt}: TMS confirmed · ${e.ms} ms`],
+  tms_write_reconciled: (e) => ['ok', `reconciled: ${e.note}`],
+  tms_write_deduplicated: () => ['warn', 'replayed: already done under this key, NOT sent again'],
+  tms_write_failed: (e) => ['bad', `failed: ${e.error}`],
+};
+function writeCard(w, timeline) {
+  const steps = timeline.filter((e) => e.detail?.key === w.idempotency_key && TRACE[e.type]);
+  const status = w.status === 'succeeded' ? (w.reconciled ? 'succeeded · reconciled' : 'succeeded') : w.status;
+  return `<div class="write">
+    <b>${esc(w.action)}</b> <span class="pill st-${w.status === 'succeeded' ? 'resolved' : w.status === 'failed' ? 'closed_abusive' : 'active'}">${esc(status)}</span>
+    <span style="color:var(--muted)">· ${w.attempts} HTTP attempt${w.attempts === 1 ? '' : 's'}</span>
+    <div style="margin-top:4px">Idempotency key <span class="key">${esc(w.idempotency_key)}</span></div>
+    <div style="color:var(--muted);font-size:11px">= sha256(TMS key · AWB · action · NDR attempt): the same decision always gets the same key</div>
+    <ol class="trace">${steps.map((e) => { const [cls, text] = TRACE[e.type](e.detail); return `<li class="${cls}">${new Date(e.created_at).toLocaleTimeString()} · ${esc(text)}</li>`; }).join('')}</ol>
+    <pre>${esc(JSON.stringify(w.payload))}</pre>
+    ${w.status === 'succeeded' ? `<button class="ghost" data-replay="${esc(w.idempotency_key)}">↻ Replay with the same key</button>` : ''}
+  </div>`;
 }
 
 function renderDetail(d, { keepScroll = false } = {}) {
@@ -129,6 +160,8 @@ function renderDetail(d, { keepScroll = false } = {}) {
   $('[data-f=chatLink]', root).href = `/chat/${encodeURIComponent(d.id)}`;
   $('[data-a=takeover]', root).hidden = d.mode === 'human';
   $('[data-a=release]', root).hidden = d.mode !== 'human';
+  $('[data-f=paused]', root).hidden = d.mode !== 'human';
+  $('[data-f=composer] input', root).placeholder = d.mode === 'human' ? 'Reply to the customer as Dellivery team…' : 'Reply as ops (this pauses the bot)…';
   const chat = $('[data-f=chat]', root);
   const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
   chat.innerHTML = d.messages.map((m) => `<div class="msg ${esc(m.sender)}">${esc(m.text)}<small>${esc(m.sender)} · ${new Date(m.created_at).toLocaleTimeString()}</small></div>`).join('');
@@ -144,6 +177,12 @@ function bindDetail(root) {
       root.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b === tab));
       if (lastDetail) renderTab(lastDetail);
       return;
+    }
+    const replay = e.target.closest('[data-replay]');
+    if (replay) {
+      const r = await api(`/writes/${encodeURIComponent(replay.dataset.replay)}/replay`, { method: 'POST' });
+      toast(r.deduped ? `Deduplicated: not sent again. TMS still shows ${r.tms_reattempts} re-attempt(s).` : `Result: ${JSON.stringify(r)}`);
+      return refreshDetail();
     }
     const digit = e.target.closest('[data-digit]');
     if (digit) {
@@ -218,4 +257,22 @@ $('#btnTick').onclick = async () => { await api('/scheduler/tick', { method: 'PO
 loadConfig().catch(console.error);
 loadMetrics().catch(console.error);
 loadList().catch(console.error);
-setInterval(() => { loadMetrics().catch(() => {}); loadList().catch(() => {}); refreshDetail({ keepScroll: true }).catch(() => {}); }, 3000);
+// Live updates: the server pushes a small event on every change (server-sent
+// events); we refresh what is on screen, at most every 300 ms. A slow poll stays
+// as a fallback in case the stream drops.
+const refreshAll = () => { loadMetrics().catch(() => {}); loadList().catch(() => {}); refreshDetail({ keepScroll: true }).catch(() => {}); };
+let pending = null;
+function scheduleRefresh() { if (!pending) pending = setTimeout(() => { pending = null; refreshAll(); }, 300); }
+let live = false;
+function showLive() {
+  const b = document.getElementById('liveBadge');
+  if (b) { b.className = live ? 'badge live' : 'badge off'; b.textContent = live ? 'Live' : 'Reconnecting…'; }
+}
+function connectStream() {
+  const es = new EventSource('/api/ops/stream');
+  es.onopen = () => { live = true; showLive(); };
+  es.onmessage = () => scheduleRefresh();
+  es.onerror = () => { live = false; showLive(); };
+}
+connectStream();
+setInterval(refreshAll, 15000);

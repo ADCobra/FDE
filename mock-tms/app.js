@@ -28,13 +28,14 @@ export function createMockTms(options = {}) {
   // tenants: apiKey -> { id, shipments: Map(awb -> shipment), events: [], requestLog: [] }
   const tenants = new Map();
 
-  function createTenant(name = 'tenant') {
-    const apiKey = `tms_sk_${crypto.randomBytes(12).toString('hex')}`;
+  function createTenant(name = 'tenant', fixedKey = null) {
+    const apiKey = fixedKey || `tms_sk_${crypto.randomBytes(12).toString('hex')}`;
     const shipments = new Map();
     for (const e of seedEvents) shipments.set(e.awb, structuredClone(e.shipment));
     const events = seedEvents.map(({ shipment, ...rest }) => rest);
     const tenant = { id: `ten_${crypto.randomBytes(4).toString('hex')}`, name, apiKey, shipments, events, hits: [], writes: [] };
     tenants.set(apiKey, tenant);
+    if (!fixedKey) opts.onTenantCreated?.(tenant);
     return tenant;
   }
 

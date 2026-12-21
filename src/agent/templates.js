@@ -231,6 +231,20 @@ const T = {
     ta: 'சரி, எங்கள் குழுவில் ஒருவரிடம் இணைக்கிறேன். அவர்கள் விரைவில் இங்கே பதில் அளிப்பார்கள்.',
     tanglish: 'Seri, engal team-la oruthar kitta connect panren. Avanga seekiram inga reply pannuvaanga.',
   },
+  ops_joined: {
+    en: 'A Dellivery team member has joined this chat.',
+    hinglish: 'Dellivery team ke ek member is chat mein jud gaye hain.',
+    hi: 'Dellivery टीम के एक सदस्य इस चैट में जुड़ गए हैं।',
+    ta: 'Dellivery குழு உறுப்பினர் ஒருவர் இந்த உரையாடலில் இணைந்துள்ளார்.',
+    tanglish: 'Dellivery team member oruthar indha chat-la join panni irukkaanga.',
+  },
+  agent_back: {
+    en: "You're chatting with the Dellivery assistant again.",
+    hinglish: 'Ab aap phir se Dellivery assistant se baat kar rahe hain.',
+    hi: 'अब आप फिर से Dellivery सहायक से बात कर रहे हैं।',
+    ta: 'நீங்கள் மீண்டும் Dellivery உதவியாளருடன் பேசுகிறீர்கள்.',
+    tanglish: 'Neenga meendum Dellivery assistant kooda pesureenga.',
+  },
   abuse_close: {
     en: "I understand you're upset, and I'm sorry for the trouble. I'll close this chat now. Thank you for your time.",
     hinglish: 'Main samajhta hoon aap pareshan hain, asuvidha ke liye maafi. Main yeh chat ab band kar raha hoon. Aapke samay ke liye dhanyavaad.',

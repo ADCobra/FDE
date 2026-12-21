@@ -24,6 +24,21 @@ export function computeMetrics(db) {
     FROM conversations GROUP BY reason ORDER BY contacted DESC`);
   const byLanguage = q(`SELECT language, COUNT(*) AS contacted, SUM(status = 'resolved') AS rescued FROM conversations GROUP BY language ORDER BY contacted DESC`);
 
+  // Per brand: rescued %, ₹ RTO cost avoided, LLM spend and the net saving.
+  const byBrand = q(`SELECT c.brand, COUNT(*) AS contacted, SUM(c.status = 'resolved') AS rescued, SUM(c.status = 'rto_confirmed') AS rto,
+      SUM(c.mode = 'human' AND c.status IN ('active','needs_human')) AS with_human,
+      COALESCE((SELECT SUM(u.cost_inr) FROM llm_usage u JOIN conversations c2 ON c2.id = u.conversation_id WHERE c2.brand = c.brand), 0) AS llm_inr
+    FROM conversations c GROUP BY c.brand ORDER BY contacted DESC`).map((b) => {
+    const saved = b.rescued * config.rtoCostInr;
+    return {
+      ...b,
+      rescued_pct: b.contacted ? Math.round((b.rescued / b.contacted) * 1000) / 10 : 0,
+      rto_cost_avoided_inr: saved,
+      llm_inr: Math.round(b.llm_inr * 100) / 100,
+      net_saved_inr: Math.round((saved - b.llm_inr) * 100) / 100,
+    };
+  });
+
   const llm = one('SELECT COALESCE(SUM(cost_inr), 0) AS inr, COALESCE(SUM(input_tokens), 0) AS inTok, COALESCE(SUM(output_tokens), 0) AS outTok, COUNT(*) AS calls FROM llm_usage');
   const writes = one(`SELECT COUNT(*) AS total, SUM(status = 'succeeded') AS ok, SUM(status = 'failed') AS failed, SUM(reconciled) AS reconciled, SUM(attempts) AS attempts FROM tms_writes`);
 
@@ -46,6 +61,7 @@ export function computeMetrics(db) {
     outcomes,
     by_reason: byReason,
     by_language: byLanguage,
+    by_brand: byBrand,
     llm: { calls: llm.calls, input_tokens: llm.inTok, output_tokens: llm.outTok, cost_inr: Math.round(llm.inr * 100) / 100 },
     cost_per_rescue_inr: rescued ? Math.round((llm.inr / rescued) * 100) / 100 : null,
     rto_cost_avoided_inr: rescued * config.rtoCostInr,
