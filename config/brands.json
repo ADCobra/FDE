@@ -1,0 +1,16 @@
+{
+  "_comment": "Per-brand settings (G2). Missing fields fall back to 'default'. tone: friendly | formal. allowed_actions: reschedule, address, prepaid, rto. languages: en, hi, hinglish, ta, tanglish.",
+  "default": {
+    "display_name": "Dellivery",
+    "tone": "friendly",
+    "allowed_actions": ["reschedule", "address", "prepaid", "rto"],
+    "languages": ["en", "hi", "hinglish", "ta", "tanglish"],
+    "max_reschedule_days": 6,
+    "voice_call": true
+  },
+  "urbankurta": { "display_name": "UrbanKurta", "tone": "friendly" },
+  "glowveda": { "display_name": "GlowVeda", "tone": "formal", "allowed_actions": ["reschedule", "address", "rto"] },
+  "snackhaus": { "display_name": "SnackHaus", "tone": "friendly", "max_reschedule_days": 3 },
+  "kickstreet": { "display_name": "KickStreet", "tone": "friendly", "languages": ["en", "hinglish", "hi", "tanglish"] },
+  "homenest": { "display_name": "HomeNest", "tone": "formal", "voice_call": false }
+}
