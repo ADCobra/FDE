@@ -163,7 +163,9 @@ const conversations = [];
 for (let i = 0; i < 300; i++) {
   const s = shipments[i * 6];
   const lang = s.customer.preferred_language;
-  const scenario = weighted(SCENARIOS);
+  // GlowVeda does not allow the prepaid switch (config/brands.json), so no prepaid scenarios there.
+  let scenario = weighted(SCENARIOS);
+  while (scenario === 'prepaid' && s.brand === 'glowveda') scenario = weighted(SCENARIOS);
   let turns; let expected;
   switch (scenario) {
     case 'reschedule': turns = [say('reschedule', lang), say('yes', lang)]; expected = 'reattempt_scheduled'; break;

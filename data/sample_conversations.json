@@ -28,13 +28,12 @@
   "awb": "DLV1000013",
   "reason_code": "ADDRESS_INCOMPLETE",
   "language": "hinglish",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "online pay kar dunga, link bhejo",
    "parso subah aa jao bhaiya",
    "haan"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_004",
@@ -1701,13 +1700,12 @@
   "awb": "DLV1000835",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hinglish",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "online pay kar dunga, link bhejo",
    "parso subah aa jao bhaiya",
    "haan"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_141",
@@ -1909,13 +1907,12 @@
   "awb": "DLV1000937",
   "reason_code": "PHONE_UNREACHABLE",
   "language": "ta",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "நான் ஆன்லைனில் பணம் செலுத்துகிறேன்",
    "நாளை மாலை டெலிவரி செய்யுங்கள்",
    "ஆமாம்"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_158",
@@ -2733,13 +2730,13 @@
   "awb": "DLV1001345",
   "reason_code": "NOT_ORDERED",
   "language": "hi",
-  "scenario": "prepaid",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "यूपीआई से भुगतान करूंगा",
+   "देरी के लिए डिस्काउंट मिलेगा?",
    "कल शाम को भेज दीजिए",
    "हाँ"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_226",
@@ -2748,7 +2745,7 @@
   "language": "en",
   "scenario": "reschedule",
   "customer_turns": [
-   "Please deliver tomorrow evening",
+   "I was out. Tomorrow afternoon works",
    "Yes, correct"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -2758,12 +2755,13 @@
   "awb": "DLV1001357",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "tanglish",
-  "scenario": "rto",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "thirupi anuppunga",
+   "late aachu, discount kidaikuma?",
+   "naalai kaalaila vaanga please",
    "seri"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_228",
@@ -2772,9 +2770,9 @@
   "language": "hi",
   "scenario": "address",
   "customer_turns": [
-   "नया पता 22 सिविल लाइंस, 302018",
+   "पता गलत है, मकान नंबर 45, सेक्टर 12, 302018",
    "मंदिर के पास",
-   "हाँ"
+   "हाँ सही है"
   ],
   "expected_outcome": "address_updated"
  },
@@ -2783,49 +2781,47 @@
   "awb": "DLV1001369",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "tanglish",
-  "scenario": "address",
+  "scenario": "reschedule",
   "customer_turns": [
-   "pudhu address 22 Anna Salai, 641099",
-   "bus stand pakkathula",
-   "aama"
+   "naalai saayangalam kondu vaanga",
+   "seri"
   ],
-  "expected_outcome": "address_updated"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_230",
   "awb": "DLV1001375",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hinglish",
-  "scenario": "abuse",
+  "scenario": "address",
   "customer_turns": [
-   "bakwas band karo, pagal ho kya"
+   "naya address: 22 Civil Lines, SBI bank ke paas, 226036",
+   "bus stand ke saamne",
+   "haan sahi hai"
   ],
-  "expected_outcome": "closed_abusive"
+  "expected_outcome": "address_updated"
  },
  {
   "id": "conv_231",
   "awb": "DLV1001381",
   "reason_code": "PHONE_UNREACHABLE",
   "language": "tanglish",
-  "scenario": "prepaid",
+  "scenario": "abuse",
   "customer_turns": [
-   "UPI la kattaren",
-   "nalaiku madhiyam deliver pannunga",
-   "seri"
+   "loosu maadhiri pesatha"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "closed_abusive"
  },
  {
   "id": "conv_232",
   "awb": "DLV1001387",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hi",
-  "scenario": "not_ordered",
+  "scenario": "opt_out",
   "customer_turns": [
-   "यह मेरा ऑर्डर नहीं है",
-   "हाँ सही है"
+   "STOP"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "opted_out"
  },
  {
   "id": "conv_233",
@@ -2881,50 +2877,48 @@
   "awb": "DLV1001417",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "en",
-  "scenario": "prepaid",
+  "scenario": "not_ordered",
   "customer_turns": [
-   "Can I pay by UPI instead?",
-   "deliver on monday morning pls",
+   "I never ordered this",
    "yes"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "rto_confirmed"
  },
  {
   "id": "conv_238",
   "awb": "DLV1001423",
   "reason_code": "ADDRESS_INCOMPLETE",
   "language": "ta",
-  "scenario": "reschedule",
+  "scenario": "rto",
   "customer_turns": [
-   "நாளை மறுநாள் மதியம் கொடுங்கள்",
+   "எனக்கு வேண்டாம், திருப்பி அனுப்புங்கள்",
    "ஆமாம்"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "rto_confirmed"
  },
  {
   "id": "conv_239",
   "awb": "DLV1001429",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "en",
-  "scenario": "reschedule",
+  "scenario": "rto",
   "customer_turns": [
-   "I was out. Tomorrow afternoon works",
+   "I don't want it anymore, cancel it",
    "yes"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "rto_confirmed"
  },
  {
   "id": "conv_240",
   "awb": "DLV1001435",
   "reason_code": "ADDRESS_INCOMPLETE",
   "language": "en",
-  "scenario": "address",
+  "scenario": "reschedule",
   "customer_turns": [
-   "My address is wrong. It is Flat 302, Green Park Apartments, Anna Nagar, 302028",
-   "near SBI ATM",
+   "Can you come day after tomorrow morning?",
    "yes"
   ],
-  "expected_outcome": "address_updated"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_241",
@@ -2956,13 +2950,12 @@
   "awb": "DLV1001453",
   "reason_code": "NOT_ORDERED",
   "language": "en",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "I will pay online, send the link",
    "I was out. Tomorrow afternoon works",
    "yes"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_244",
@@ -3041,26 +3034,26 @@
   "awb": "DLV1001495",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hi",
-  "scenario": "prepaid",
+  "scenario": "off_topic_then_reschedule",
   "customer_turns": [
-   "यूपीआई से भुगतान करूंगा",
+   "आज मौसम कैसा है?",
    "कल शाम को भेज दीजिए",
-   "हाँ"
+   "हाँ सही है"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_251",
   "awb": "DLV1001501",
   "reason_code": "NOT_ORDERED",
   "language": "en",
-  "scenario": "prepaid",
+  "scenario": "address",
   "customer_turns": [
-   "I will pay online, send the link",
-   "I was out. Tomorrow afternoon works",
+   "New address: 14 Temple Street, near Murugan temple, 500086",
+   "near SBI ATM",
    "yes"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "address_updated"
  },
  {
   "id": "conv_252",
@@ -3069,7 +3062,7 @@
   "language": "en",
   "scenario": "reschedule",
   "customer_turns": [
-   "Please deliver tomorrow evening",
+   "deliver on monday morning pls",
    "Yes, correct"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3079,21 +3072,22 @@
   "awb": "DLV1001513",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "tanglish",
-  "scenario": "opt_out",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "stop"
+   "late aachu, discount kidaikuma?",
+   "naalai kaalaila vaanga please",
+   "aama"
   ],
-  "expected_outcome": "opted_out"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_254",
   "awb": "DLV1001519",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "hi",
-  "scenario": "refund_then_reschedule",
+  "scenario": "reschedule",
   "customer_turns": [
-   "देरी के लिए डिस्काउंट मिलेगा?",
-   "परसों सुबह आ जाइए",
+   "कल दोपहर में दे दीजिए",
    "हाँ"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3101,19 +3095,6 @@
  {
   "id": "conv_255",
   "awb": "DLV1001525",
-  "reason_code": "WRONG_ADDRESS",
-  "language": "en",
-  "scenario": "prepaid",
-  "customer_turns": [
-   "I will pay online, send the link",
-   "deliver on monday morning pls",
-   "yes"
-  ],
-  "expected_outcome": "switched_to_prepaid"
- },
- {
-  "id": "conv_256",
-  "awb": "DLV1001531",
   "reason_code": "WRONG_ADDRESS",
   "language": "en",
   "scenario": "reschedule",
@@ -3124,51 +3105,64 @@
   "expected_outcome": "reattempt_scheduled"
  },
  {
+  "id": "conv_256",
+  "awb": "DLV1001531",
+  "reason_code": "WRONG_ADDRESS",
+  "language": "en",
+  "scenario": "rto",
+  "customer_turns": [
+   "Return it, not interested",
+   "yes"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
   "id": "conv_257",
   "awb": "DLV1001537",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hinglish",
-  "scenario": "rto",
+  "scenario": "reschedule",
   "customer_turns": [
-   "wapas bhej do, nahi lena",
+   "parso subah aa jao bhaiya",
    "haan"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_258",
   "awb": "DLV1001543",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "hi",
-  "scenario": "reschedule",
+  "scenario": "address",
   "customer_turns": [
-   "परसों सुबह आ जाइए",
+   "नया पता 22 सिविल लाइंस, 110095",
+   "बस स्टैंड के सामने",
    "हाँ"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "address_updated"
  },
  {
   "id": "conv_259",
   "awb": "DLV1001549",
   "reason_code": "WRONG_ADDRESS",
   "language": "en",
-  "scenario": "address",
+  "scenario": "reschedule",
   "customer_turns": [
-   "New address: 14 Temple Street, near Murugan temple, 625038",
-   "opposite the bus stop",
-   "yes"
+   "deliver on monday morning pls",
+   "Yes, correct"
   ],
-  "expected_outcome": "address_updated"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_260",
   "awb": "DLV1001555",
   "reason_code": "NOT_ORDERED",
   "language": "ta",
-  "scenario": "reschedule",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "நாளை மறுநாள் மதியம் கொடுங்கள்",
-   "சரி"
+   "தாமதத்துக்கு தள்ளுபடி கிடைக்குமா?",
+   "நாளை மாலை டெலிவரி செய்யுங்கள்",
+   "ஆமாம்"
   ],
   "expected_outcome": "reattempt_scheduled"
  },
@@ -3177,26 +3171,25 @@
   "awb": "DLV1001561",
   "reason_code": "WRONG_ADDRESS",
   "language": "hi",
-  "scenario": "refund_then_reschedule",
+  "scenario": "address",
   "customer_turns": [
-   "देरी के लिए डिस्काउंट मिलेगा?",
-   "कल शाम को भेज दीजिए",
-   "हाँ"
+   "नया पता 22 सिविल लाइंस, 226019",
+   "बस स्टैंड के सामने",
+   "हाँ सही है"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "address_updated"
  },
  {
   "id": "conv_262",
   "awb": "DLV1001567",
   "reason_code": "PHONE_UNREACHABLE",
   "language": "tanglish",
-  "scenario": "address",
+  "scenario": "reschedule",
   "customer_turns": [
-   "pudhu address 22 Anna Salai, 625010",
-   "kovil pakkam",
-   "seri"
+   "nalaiku madhiyam deliver pannunga",
+   "aama"
   ],
-  "expected_outcome": "address_updated"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_263",
@@ -3205,7 +3198,7 @@
   "language": "hinglish",
   "scenario": "reschedule",
   "customer_turns": [
-   "main bahar tha, kal dopahar ko de dena",
+   "parso subah aa jao bhaiya",
    "haan"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3215,53 +3208,41 @@
   "awb": "DLV1001579",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "tanglish",
-  "scenario": "reschedule",
+  "scenario": "abuse",
   "customer_turns": [
-   "naalai saayangalam kondu vaanga",
-   "aama"
+   "loosu maadhiri pesatha"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "closed_abusive"
  },
  {
   "id": "conv_265",
   "awb": "DLV1001585",
   "reason_code": "WRONG_ADDRESS",
   "language": "hi",
-  "scenario": "abuse",
+  "scenario": "reschedule",
   "customer_turns": [
-   "बकवास बंद करो बेवकूफ"
+   "कल शाम को भेज दीजिए",
+   "हाँ सही है"
   ],
-  "expected_outcome": "closed_abusive"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_266",
   "awb": "DLV1001591",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hinglish",
-  "scenario": "reschedule",
+  "scenario": "address",
   "customer_turns": [
-   "kal shaam ko bhej do",
-   "haan sahi hai"
+   "address galat hai, H.No 45 Sector 12 hai, 500060",
+   "mandir ke paas",
+   "haan"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "address_updated"
  },
  {
   "id": "conv_267",
   "awb": "DLV1001597",
   "reason_code": "COD_CASH_NOT_READY",
-  "language": "en",
-  "scenario": "address",
-  "customer_turns": [
-   "My address is wrong. It is Flat 302, Green Park Apartments, Anna Nagar, 500021",
-   "near SBI ATM",
-   "yes"
-  ],
-  "expected_outcome": "address_updated"
- },
- {
-  "id": "conv_268",
-  "awb": "DLV1001603",
-  "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "en",
   "scenario": "not_ordered",
   "customer_turns": [
@@ -3271,14 +3252,27 @@
   "expected_outcome": "rto_confirmed"
  },
  {
+  "id": "conv_268",
+  "awb": "DLV1001603",
+  "reason_code": "CUSTOMER_UNAVAILABLE",
+  "language": "en",
+  "scenario": "reschedule",
+  "customer_turns": [
+   "Please deliver tomorrow evening",
+   "Yes, correct"
+  ],
+  "expected_outcome": "reattempt_scheduled"
+ },
+ {
   "id": "conv_269",
   "awb": "DLV1001609",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hinglish",
-  "scenario": "reschedule",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "kal shaam ko bhej do",
-   "haan sahi hai"
+   "late hua hai toh discount milega?",
+   "kal evening me deliver kar do",
+   "haan"
   ],
   "expected_outcome": "reattempt_scheduled"
  },
@@ -3286,19 +3280,6 @@
   "id": "conv_270",
   "awb": "DLV1001615",
   "reason_code": "NOT_ORDERED",
-  "language": "tanglish",
-  "scenario": "refund_then_reschedule",
-  "customer_turns": [
-   "late aachu, discount kidaikuma?",
-   "nalaiku madhiyam deliver pannunga",
-   "aama"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_271",
-  "awb": "DLV1001621",
-  "reason_code": "CUSTOMER_REFUSED",
   "language": "tanglish",
   "scenario": "off_topic_then_reschedule",
   "customer_turns": [
@@ -3309,21 +3290,93 @@
   "expected_outcome": "reattempt_scheduled"
  },
  {
+  "id": "conv_271",
+  "awb": "DLV1001621",
+  "reason_code": "CUSTOMER_REFUSED",
+  "language": "tanglish",
+  "scenario": "rto",
+  "customer_turns": [
+   "enakku venam, cancel pannunga",
+   "seri"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
   "id": "conv_272",
   "awb": "DLV1001627",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hinglish",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "UPI se payment kar sakte hai?",
    "main bahar tha, kal dopahar ko de dena",
-   "haan sahi hai"
+   "haan"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_273",
   "awb": "DLV1001633",
+  "reason_code": "CUSTOMER_REFUSED",
+  "language": "hinglish",
+  "scenario": "address",
+  "customer_turns": [
+   "address galat hai, H.No 45 Sector 12 hai, 110026",
+   "bus stand ke saamne",
+   "haan"
+  ],
+  "expected_outcome": "address_updated"
+ },
+ {
+  "id": "conv_274",
+  "awb": "DLV1001639",
+  "reason_code": "CUSTOMER_UNAVAILABLE",
+  "language": "hi",
+  "scenario": "reschedule",
+  "customer_turns": [
+   "परसों सुबह आ जाइए",
+   "हाँ सही है"
+  ],
+  "expected_outcome": "reattempt_scheduled"
+ },
+ {
+  "id": "conv_275",
+  "awb": "DLV1001645",
+  "reason_code": "CUSTOMER_REFUSED",
+  "language": "ta",
+  "scenario": "rto",
+  "customer_turns": [
+   "எனக்கு வேண்டாம், திருப்பி அனுப்புங்கள்",
+   "ஆமாம்"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
+  "id": "conv_276",
+  "awb": "DLV1001651",
+  "reason_code": "NOT_ORDERED",
+  "language": "en",
+  "scenario": "not_ordered",
+  "customer_turns": [
+   "I never ordered this",
+   "Yes, correct"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
+  "id": "conv_277",
+  "awb": "DLV1001657",
+  "reason_code": "CUSTOMER_REFUSED",
+  "language": "en",
+  "scenario": "reschedule",
+  "customer_turns": [
+   "Please deliver tomorrow evening",
+   "Yes, correct"
+  ],
+  "expected_outcome": "reattempt_scheduled"
+ },
+ {
+  "id": "conv_278",
+  "awb": "DLV1001663",
   "reason_code": "CUSTOMER_REFUSED",
   "language": "hinglish",
   "scenario": "reschedule",
@@ -3334,73 +3387,13 @@
   "expected_outcome": "reattempt_scheduled"
  },
  {
-  "id": "conv_274",
-  "awb": "DLV1001639",
-  "reason_code": "CUSTOMER_UNAVAILABLE",
-  "language": "hi",
-  "scenario": "rto",
-  "customer_turns": [
-   "मुझे नहीं चाहिए, वापस भेज दो",
-   "हाँ"
-  ],
-  "expected_outcome": "rto_confirmed"
- },
- {
-  "id": "conv_275",
-  "awb": "DLV1001645",
-  "reason_code": "CUSTOMER_REFUSED",
-  "language": "ta",
-  "scenario": "reschedule",
-  "customer_turns": [
-   "நாளை காலை வாங்க",
-   "ஆமாம்"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_276",
-  "awb": "DLV1001651",
-  "reason_code": "NOT_ORDERED",
-  "language": "en",
-  "scenario": "reschedule",
-  "customer_turns": [
-   "Can you come day after tomorrow morning?",
-   "Yes, correct"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_277",
-  "awb": "DLV1001657",
-  "reason_code": "CUSTOMER_REFUSED",
-  "language": "en",
-  "scenario": "rto",
-  "customer_turns": [
-   "I don't want it anymore, cancel it",
-   "yes"
-  ],
-  "expected_outcome": "rto_confirmed"
- },
- {
-  "id": "conv_278",
-  "awb": "DLV1001663",
-  "reason_code": "CUSTOMER_REFUSED",
-  "language": "hinglish",
-  "scenario": "not_ordered",
-  "customer_turns": [
-   "maine order hi nahi kiya",
-   "haan sahi hai"
-  ],
-  "expected_outcome": "rto_confirmed"
- },
- {
   "id": "conv_279",
   "awb": "DLV1001669",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hi",
   "scenario": "reschedule",
   "customer_turns": [
-   "कल शाम को भेज दीजिए",
+   "परसों सुबह आ जाइए",
    "हाँ सही है"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3410,30 +3403,6 @@
   "awb": "DLV1001675",
   "reason_code": "NOT_ORDERED",
   "language": "en",
-  "scenario": "reschedule",
-  "customer_turns": [
-   "deliver on monday morning pls",
-   "yes"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_281",
-  "awb": "DLV1001681",
-  "reason_code": "CUSTOMER_UNAVAILABLE",
-  "language": "en",
-  "scenario": "reschedule",
-  "customer_turns": [
-   "I was out. Tomorrow afternoon works",
-   "Yes, correct"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_282",
-  "awb": "DLV1001687",
-  "reason_code": "ADDRESS_INCOMPLETE",
-  "language": "en",
   "scenario": "abuse",
   "customer_turns": [
    "you idiots, stop wasting my time"
@@ -3441,14 +3410,38 @@
   "expected_outcome": "closed_abusive"
  },
  {
+  "id": "conv_281",
+  "awb": "DLV1001681",
+  "reason_code": "CUSTOMER_UNAVAILABLE",
+  "language": "en",
+  "scenario": "not_ordered",
+  "customer_turns": [
+   "This is not my order",
+   "Yes, correct"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
+  "id": "conv_282",
+  "awb": "DLV1001687",
+  "reason_code": "ADDRESS_INCOMPLETE",
+  "language": "en",
+  "scenario": "rto",
+  "customer_turns": [
+   "Return it, not interested",
+   "yes"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
   "id": "conv_283",
   "awb": "DLV1001693",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hinglish",
-  "scenario": "not_ordered",
+  "scenario": "rto",
   "customer_turns": [
-   "ye mera order nahi hai",
-   "haan sahi hai"
+   "wapas bhej do, nahi lena",
+   "haan"
   ],
   "expected_outcome": "rto_confirmed"
  },
@@ -3457,41 +3450,17 @@
   "awb": "DLV1001699",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "ta",
-  "scenario": "rto",
+  "scenario": "reschedule",
   "customer_turns": [
-   "கேன்சல் பண்ணுங்க",
+   "நாளை காலை வாங்க",
    "ஆமாம்"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_285",
   "awb": "DLV1001705",
   "reason_code": "PHONE_UNREACHABLE",
-  "language": "hi",
-  "scenario": "rto",
-  "customer_turns": [
-   "रद्द कर दीजिए",
-   "हाँ"
-  ],
-  "expected_outcome": "rto_confirmed"
- },
- {
-  "id": "conv_286",
-  "awb": "DLV1001711",
-  "reason_code": "ADDRESS_INCOMPLETE",
-  "language": "hi",
-  "scenario": "reschedule",
-  "customer_turns": [
-   "परसों सुबह आ जाइए",
-   "हाँ"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_287",
-  "awb": "DLV1001717",
-  "reason_code": "NOT_ORDERED",
   "language": "hi",
   "scenario": "rto",
   "customer_turns": [
@@ -3501,46 +3470,46 @@
   "expected_outcome": "rto_confirmed"
  },
  {
+  "id": "conv_286",
+  "awb": "DLV1001711",
+  "reason_code": "ADDRESS_INCOMPLETE",
+  "language": "hi",
+  "scenario": "abuse",
+  "customer_turns": [
+   "बकवास बंद करो बेवकूफ"
+  ],
+  "expected_outcome": "closed_abusive"
+ },
+ {
+  "id": "conv_287",
+  "awb": "DLV1001717",
+  "reason_code": "NOT_ORDERED",
+  "language": "hi",
+  "scenario": "address",
+  "customer_turns": [
+   "नया पता 22 सिविल लाइंस, 302009",
+   "बस स्टैंड के सामने",
+   "हाँ"
+  ],
+  "expected_outcome": "address_updated"
+ },
+ {
   "id": "conv_288",
   "awb": "DLV1001723",
   "reason_code": "CUSTOMER_UNAVAILABLE",
   "language": "hinglish",
-  "scenario": "abuse",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "bakwas band karo, pagal ho kya"
+   "late hua hai toh discount milega?",
+   "parso subah aa jao bhaiya",
+   "haan sahi hai"
   ],
-  "expected_outcome": "closed_abusive"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_289",
   "awb": "DLV1001729",
   "reason_code": "COD_CASH_NOT_READY",
-  "language": "en",
-  "scenario": "address",
-  "customer_turns": [
-   "New address: 14 Temple Street, near Murugan temple, 560018",
-   "opposite the bus stop",
-   "yes"
-  ],
-  "expected_outcome": "address_updated"
- },
- {
-  "id": "conv_290",
-  "awb": "DLV1001735",
-  "reason_code": "ADDRESS_INCOMPLETE",
-  "language": "hi",
-  "scenario": "refund_then_reschedule",
-  "customer_turns": [
-   "देरी के लिए डिस्काउंट मिलेगा?",
-   "परसों सुबह आ जाइए",
-   "हाँ सही है"
-  ],
-  "expected_outcome": "reattempt_scheduled"
- },
- {
-  "id": "conv_291",
-  "awb": "DLV1001741",
-  "reason_code": "CUSTOMER_REFUSED",
   "language": "en",
   "scenario": "prepaid",
   "customer_turns": [
@@ -3551,61 +3520,86 @@
   "expected_outcome": "switched_to_prepaid"
  },
  {
+  "id": "conv_290",
+  "awb": "DLV1001735",
+  "reason_code": "ADDRESS_INCOMPLETE",
+  "language": "hi",
+  "scenario": "reschedule",
+  "customer_turns": [
+   "कल शाम को भेज दीजिए",
+   "हाँ सही है"
+  ],
+  "expected_outcome": "reattempt_scheduled"
+ },
+ {
+  "id": "conv_291",
+  "awb": "DLV1001741",
+  "reason_code": "CUSTOMER_REFUSED",
+  "language": "en",
+  "scenario": "not_ordered",
+  "customer_turns": [
+   "I never ordered this",
+   "yes"
+  ],
+  "expected_outcome": "rto_confirmed"
+ },
+ {
   "id": "conv_292",
   "awb": "DLV1001747",
   "reason_code": "ADDRESS_INCOMPLETE",
   "language": "tanglish",
-  "scenario": "reschedule",
+  "scenario": "abuse",
   "customer_turns": [
-   "naalai saayangalam kondu vaanga",
-   "seri"
+   "loosu maadhiri pesatha"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "closed_abusive"
  },
  {
   "id": "conv_293",
   "awb": "DLV1001753",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "ta",
-  "scenario": "not_ordered",
+  "scenario": "prepaid",
   "customer_turns": [
-   "நான் ஆர்டர் செய்யவில்லை",
-   "ஆமாம்"
+   "நான் ஆன்லைனில் பணம் செலுத்துகிறேன்",
+   "நாளை மறுநாள் மதியம் கொடுங்கள்",
+   "சரி"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "switched_to_prepaid"
  },
  {
   "id": "conv_294",
   "awb": "DLV1001759",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "hinglish",
-  "scenario": "abuse",
+  "scenario": "reschedule",
   "customer_turns": [
-   "bakwas band karo, pagal ho kya"
+   "main bahar tha, kal dopahar ko de dena",
+   "haan sahi hai"
   ],
-  "expected_outcome": "closed_abusive"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_295",
   "awb": "DLV1001765",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "tanglish",
-  "scenario": "prepaid",
+  "scenario": "reschedule",
   "customer_turns": [
-   "online la pay panren",
-   "nalaiku madhiyam deliver pannunga",
+   "naalai kaalaila vaanga please",
    "seri"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "reattempt_scheduled"
  },
  {
   "id": "conv_296",
   "awb": "DLV1001771",
   "reason_code": "ADDRESS_INCOMPLETE",
   "language": "en",
-  "scenario": "reschedule",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "I was out. Tomorrow afternoon works",
+   "will I get a discount for the delay?",
+   "Please deliver tomorrow evening",
    "Yes, correct"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3615,34 +3609,35 @@
   "awb": "DLV1001777",
   "reason_code": "COD_CASH_NOT_READY",
   "language": "en",
-  "scenario": "reschedule",
+  "scenario": "prepaid",
   "customer_turns": [
-   "Can you come day after tomorrow morning?",
-   "Yes, correct"
+   "Can I pay by UPI instead?",
+   "I was out. Tomorrow afternoon works",
+   "yes"
   ],
-  "expected_outcome": "reattempt_scheduled"
+  "expected_outcome": "switched_to_prepaid"
  },
  {
   "id": "conv_298",
   "awb": "DLV1001783",
   "reason_code": "WRONG_ADDRESS",
   "language": "tanglish",
-  "scenario": "prepaid",
+  "scenario": "rto",
   "customer_turns": [
-   "UPI la kattaren",
-   "nalaiku madhiyam deliver pannunga",
-   "aama"
+   "enakku venam, cancel pannunga",
+   "seri"
   ],
-  "expected_outcome": "switched_to_prepaid"
+  "expected_outcome": "rto_confirmed"
  },
  {
   "id": "conv_299",
   "awb": "DLV1001789",
   "reason_code": "NOT_ORDERED",
   "language": "en",
-  "scenario": "reschedule",
+  "scenario": "refund_then_reschedule",
   "customer_turns": [
-   "deliver on monday morning pls",
+   "will I get a discount for the delay?",
+   "I was out. Tomorrow afternoon works",
    "Yes, correct"
   ],
   "expected_outcome": "reattempt_scheduled"
@@ -3652,11 +3647,12 @@
   "awb": "DLV1001795",
   "reason_code": "NOT_ORDERED",
   "language": "hinglish",
-  "scenario": "rto",
+  "scenario": "prepaid",
   "customer_turns": [
-   "wapas bhej do, nahi lena",
+   "UPI se payment kar sakte hai?",
+   "kal evening me deliver kar do",
    "haan"
   ],
-  "expected_outcome": "rto_confirmed"
+  "expected_outcome": "switched_to_prepaid"
  }
 ]
