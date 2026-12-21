@@ -8,7 +8,7 @@
     "mock-tms": "node mock-tms/server.js",
     "dev": "node scripts/dev.js",
     "generate-data": "node scripts/generate-data.js",
-    "test": "node --test --test-concurrency=1 test/",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
     "eval": "node eval/run.js"
   },
   "license": "MIT",

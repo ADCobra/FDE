@@ -21,6 +21,7 @@ export async function startMockTms(options = {}) {
 export const fastSleep = () => Promise.resolve();
 
 // Finds a shipment in the seed data with a given reason code.
-export function awbWithReason(code, n = 60) {
-  return seedEvents(n).find((e) => e.reason_code === code)?.awb;
+// `index` picks the 1st, 2nd, ... match so tests don't share a shipment.
+export function awbWithReason(code, n = 60, index = 0) {
+  return seedEvents(n).filter((e) => e.reason_code === code)[index]?.awb;
 }
