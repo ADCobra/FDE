@@ -5,7 +5,7 @@
     "tone": "friendly",
     "allowed_actions": ["reschedule", "address", "prepaid", "rto"],
     "languages": ["en", "hi", "hinglish", "ta", "tanglish"],
-    "max_reschedule_days": 6,
+    "max_reschedule_days": 7,
     "voice_call": true
   },
   "urbankurta": { "display_name": "UrbanKurta", "tone": "friendly" },

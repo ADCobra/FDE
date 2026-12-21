@@ -204,7 +204,9 @@ export function understandRules(text, ctx = {}) {
     if (LEX.noLandmark.test(t) && t.split(/\s+/).length <= 3) u.noLandmark = true;
     else if (!u.landmark && raw.length >= 3 && !LEX.yes.test(t)) u.landmark = raw;
   }
-  const addressy = looksLikeAddress(raw) || (ctx.state === 'await_address' && raw.length >= 10 && !LEX.cancel.test(t));
+  // While we wait for an address, free text counts as one unless it is clearly something else.
+  const otherIntent = u.date || u.slot || u.asksMoney || [LEX.cancel, LEX.prepaid, LEX.notOrdered, LEX.human, LEX.offTopic].some((re) => re.test(t));
+  const addressy = looksLikeAddress(raw) || (ctx.state === 'await_address' && raw.length >= 10 && !otherIntent);
   if (addressy) u.addressText = extractAddress(raw, u.landmark);
 
   // Intent, in priority order.

@@ -57,7 +57,7 @@ const STATE_QUESTION = {
 };
 
 export function dateWindow(today, brand) {
-  return { minDate: addDays(today, 1), maxDate: addDays(today, brand.max_reschedule_days || 6) };
+  return { minDate: addDays(today, 1), maxDate: addDays(today, brand.max_reschedule_days || 7) };
 }
 
 /**
@@ -107,7 +107,7 @@ export function decide({ conv, u, brand, today }) {
       return out;
     }
     if (intent === 'no' && !changed) {
-      say('what_change', { menu: true });
+      say('what_change');
       return { ...out, state: 'await_choice', draft: {} };
     }
     if (intent === 'no' && out.draft.type === 'rto') {
@@ -120,13 +120,14 @@ export function decide({ conv, u, brand, today }) {
   let d = out.draft;
   let newFlow = FLOW_FOR_INTENT[intent] || (intent === 'start_reschedule' ? 'reschedule' : null);
   // Giving a day inside the prepaid or address flow is part of that flow, not a switch.
-  if (newFlow === 'reschedule' && intent === 'reschedule' && ['prepaid', 'address'].includes(d.type)) newFlow = null;
+  // (An address flow with nothing collected yet is left: the customer just wants a new day.)
+  if (newFlow === 'reschedule' && intent === 'reschedule' && (d.type === 'prepaid' || (d.type === 'address' && d.line1))) newFlow = null;
   if (!newFlow && (u.date || u.slot) && (!d.type || d.type === 'rto')) newFlow = 'reschedule';
   if (!newFlow && u.addressText && d.type !== 'address') newFlow = 'address';
   if (newFlow && newFlow !== d.type) {
     if (!allowed.includes(newFlow)) {
       say('not_available');
-      say('what_change', { menu: true });
+      say('what_change');
       return { ...out, state: 'await_choice' };
     }
     // Keep the day/slot if the customer already gave one (e.g. "pay online, deliver tomorrow").
@@ -157,7 +158,7 @@ export function decide({ conv, u, brand, today }) {
   if (!d.type) {
     if (intent === 'off_topic') say('off_topic');
     else if (intent !== 'greeting' && intent !== 'money_question') { say('sorry_unclear'); out.unclear = true; }
-    say(STATE_QUESTION[st] || 'what_change', { menu: true });
+    say(STATE_QUESTION[st] || 'what_change');
     if (st !== 'await_order_check') out.state = 'await_choice';
     return out;
   }
