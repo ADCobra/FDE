@@ -166,6 +166,7 @@ async function main() {
     rescued: m.rescued,
     llm: m.llm,
     cost_per_rescued_shipment_inr: m.cost_per_rescue_inr ?? 0,
+    cost: m.cost,
     tms_writes: m.tms_writes,
     failures: results.filter((r) => !r.correct).slice(0, 25).map((r) => ({ id: r.id, language: r.language, expected: r.expected, actual: r.actual, check_failures: r.checkFails, transcript: r.transcript })),
   };
@@ -185,8 +186,21 @@ function toMarkdown(r) {
 - **TMS state consistent with outcome: ${r.tms_consistency_pct}%** (no double re-attempts)
 - Rescued shipments: ${r.rescued}
 - LLM: ${r.llm.calls} calls, ${r.llm.input_tokens} in / ${r.llm.output_tokens} out tokens, ₹${r.llm.cost_inr}
-- **₹ cost per rescued shipment (LLM): ₹${r.cost_per_rescued_shipment_inr}**
+- **₹ cost per rescued shipment: ₹${r.cost.per_rescue_inr.total ?? '–'} all-in** (LLM alone ₹${r.cost_per_rescued_shipment_inr})
 - TMS writes: ${r.tms_writes.succeeded} succeeded, ${r.tms_writes.reconciled_after_lost_response} reconciled after a lost response, ${r.tms_writes.failed} failed
+
+## ₹ cost per rescued shipment
+All spend divided by rescued shipments (spend on chats that did not rescue is included).
+
+| | Total | Per rescue |
+|---|---|---|
+| LLM (${r.llm.input_tokens} in + ${r.llm.output_tokens} out tokens, ${r.llm.calls} calls) | ₹${r.cost.llm_inr} | ₹${r.cost.per_rescue_inr.llm ?? '–'} |
+| WhatsApp templates (${r.cost.whatsapp_templates} × ₹${r.cost.assumptions.wa_template_inr}) | ₹${r.cost.whatsapp_inr} | ₹${r.cost.per_rescue_inr.whatsapp ?? '–'} |
+| Voice calls (${r.cost.voice_calls} × ₹${r.cost.assumptions.voice_call_inr}) | ₹${r.cost.voice_inr} | ₹${r.cost.per_rescue_inr.voice ?? '–'} |
+| **Total** | **₹${r.cost.total_inr}** | **₹${r.cost.per_rescue_inr.total ?? '–'}** |
+
+Tokens per rescue: ${r.cost.tokens_per_rescue ?? '–'}. Each ₹1 spent avoids about ₹${r.cost.rto_cost_avoided_per_rupee ?? '–'} of RTO cost (at ₹${r.cost.assumptions.rto_cost_inr} per RTO).
+WhatsApp rate: Meta's India utility template, ₹0.115 + 18% GST; replies inside the 24-hour window are free. Voice is an estimate (VOICE_CALL_INR).
 
 ## By language
 | Language | n | Accuracy |

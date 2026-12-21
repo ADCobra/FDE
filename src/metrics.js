@@ -43,6 +43,24 @@ export function computeMetrics(db) {
   const writes = one(`SELECT COUNT(*) AS total, SUM(status = 'succeeded') AS ok, SUM(status = 'failed') AS failed, SUM(reconciled) AS reconciled, SUM(attempts) AS attempts FROM tms_writes`);
 
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+  const r2 = (n) => Math.round(n * 100) / 100;
+
+  // ₹ cost per rescued shipment = ALL spend (also on chats that didn't rescue) / rescues.
+  // LLM: real token counts × model price. WhatsApp: one paid template to open each
+  // chat plus one per reminder. Voice: per call placed.
+  const followUps = one('SELECT SUM(reminder_sent_at IS NOT NULL) AS reminders, SUM(voice_called_at IS NOT NULL) AS calls FROM conversations');
+  const waInr = (contacted + (followUps.reminders || 0)) * config.channelCost.waTemplateInr;
+  const voiceInr = (followUps.calls || 0) * config.channelCost.voiceCallInr;
+  const totalInr = llm.inr + waInr + voiceInr;
+  const per = (x) => (rescued ? r2(x / rescued) : null);
+  const cost = {
+    llm_inr: r2(llm.inr), whatsapp_inr: r2(waInr), voice_inr: r2(voiceInr), total_inr: r2(totalInr),
+    whatsapp_templates: contacted + (followUps.reminders || 0), voice_calls: followUps.calls || 0,
+    per_rescue_inr: { llm: per(llm.inr), whatsapp: per(waInr), voice: per(voiceInr), total: per(totalInr) },
+    tokens_per_rescue: rescued ? Math.round((llm.inTok + llm.outTok) / rescued) : null,
+    rto_cost_avoided_per_rupee: totalInr ? Math.round((rescued * config.rtoCostInr) / totalInr) : null,
+    assumptions: { wa_template_inr: config.channelCost.waTemplateInr, voice_call_inr: config.channelCost.voiceCallInr, rto_cost_inr: config.rtoCostInr },
+  };
   return {
     contacted,
     replied,
@@ -64,6 +82,7 @@ export function computeMetrics(db) {
     by_brand: byBrand,
     llm: { calls: llm.calls, input_tokens: llm.inTok, output_tokens: llm.outTok, cost_inr: Math.round(llm.inr * 100) / 100 },
     cost_per_rescue_inr: rescued ? Math.round((llm.inr / rescued) * 100) / 100 : null,
+    cost,
     rto_cost_avoided_inr: rescued * config.rtoCostInr,
     tms_writes: { total: writes.total || 0, succeeded: writes.ok || 0, failed: writes.failed || 0, reconciled_after_lost_response: writes.reconciled || 0, attempts: writes.attempts || 0 },
     ndr_queue: db.countNdrEvents(),

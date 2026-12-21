@@ -60,7 +60,7 @@ async function loadMetrics() {
     ['Needs human', m.needs_human, `${m.active} active`],
     ['Time to resolve', dur(m.time_to_resolve_median_s), `median · avg ${dur(m.time_to_resolve_avg_s)}`],
     ['RTO cost avoided', inr(m.rto_cost_avoided_inr), 'at ₹175 / RTO', true],
-    ['LLM ₹ / rescue', inr(m.cost_per_rescue_inr), `${m.llm.calls} calls · ${inr(m.llm.cost_inr)}`],
+    ['₹ cost / rescue', inr(m.cost?.per_rescue_inr?.total), `LLM ${inr(m.cost?.per_rescue_inr?.llm)} · WhatsApp ${inr(m.cost?.per_rescue_inr?.whatsapp)} · voice ${inr(m.cost?.per_rescue_inr?.voice)}`],
     ['TMS writes', m.tms_writes.succeeded, `${m.tms_writes.reconciled_after_lost_response} lost responses reconciled`],
     ['Opted out', m.opted_out, `${m.closed_abusive} abusive · ${m.no_response} no reply`],
   ];

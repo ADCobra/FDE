@@ -60,4 +60,11 @@ export const config = {
 
   // Business numbers used in metrics.
   rtoCostInr: num(env.RTO_COST_INR, 175),
+  // Channel costs for the ₹-per-rescue figure. WhatsApp: Meta's India utility-template
+  // rate, ₹0.115 + 18% GST (from 1 Oct 2026). Replies inside the customer's 24h
+  // window are free-form service messages and cost nothing. Voice: an estimate.
+  channelCost: {
+    waTemplateInr: num(env.WA_TEMPLATE_INR, 0.136),
+    voiceCallInr: num(env.VOICE_CALL_INR, 2),
+  },
 };
