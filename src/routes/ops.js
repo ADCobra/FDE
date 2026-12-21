@@ -1,0 +1,116 @@
+// Ops console API (M5) plus the TMS webhook and voice callbacks.
+import express from 'express';
+import { computeMetrics } from '../metrics.js';
+import { maskPhone } from '../agent/safety.js';
+import { listBrands } from '../brands.js';
+import { config } from '../config.js';
+import { tmsClientFor } from '../tms/client.js';
+
+const summary = (c) => ({
+  id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
+  status: c.status, mode: c.mode, state: c.state, channel: c.channel, customer: c.shipment?.customer?.name,
+  phone: maskPhone(c.customer_phone || ''), city: c.shipment?.address?.city, cod_amount: c.shipment?.codAmount,
+  outcome: c.outcome?.type || null, created_at: c.created_at, updated_at: c.updated_at,
+  last_customer_at: c.last_customer_at, reminder_sent_at: c.reminder_sent_at, voice_called_at: c.voice_called_at,
+});
+
+export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
+  const r = express.Router();
+  const wrap = (fn) => async (req, res, next) => { try { await fn(req, res); } catch (err) { next(err); } };
+  const mustGet = (id, res) => {
+    const c = db.getConversation(id);
+    if (!c) res.status(404).json({ error: 'not found' });
+    return c;
+  };
+
+  r.get('/conversations', (req, res) => {
+    const { status, reason, language, brand, mode, q } = req.query;
+    res.json(db.listConversations({ status, reason, language, brand, mode, q }).map(summary));
+  });
+
+  r.get('/conversations/:id', (req, res) => {
+    const c = mustGet(req.params.id, res);
+    if (!c) return;
+    res.json({
+      ...summary(c),
+      draft: c.draft,
+      outcome: c.outcome,
+      shipment: { ...c.shipment, customer: { ...c.shipment.customer, phone: maskPhone(c.shipment.customer?.phone || '') } },
+      messages: db.getMessages(c.id),
+      timeline: db.getTimeline(c.awb),
+      writes: db.listWrites(c.awb),
+    });
+  });
+
+  r.post('/conversations/:id/takeover', (req, res) => { if (mustGet(req.params.id, res)) { orchestrator.takeover(req.params.id, req.body?.by); res.json({ ok: true }); } });
+  r.post('/conversations/:id/release', (req, res) => { if (mustGet(req.params.id, res)) { orchestrator.release(req.params.id); res.json({ ok: true }); } });
+  r.post('/conversations/:id/close', (req, res) => { if (mustGet(req.params.id, res)) { orchestrator.closeByOps(req.params.id, req.body?.note); res.json({ ok: true }); } });
+  r.post('/conversations/:id/messages', (req, res) => {
+    if (!mustGet(req.params.id, res)) return;
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'text is required' });
+    res.json({ text: orchestrator.opsMessage(req.params.id, text) });
+  });
+  r.post('/conversations/:id/resolve', wrap(async (req, res) => {
+    if (!mustGet(req.params.id, res)) return;
+    const c = await orchestrator.opsResolve(req.params.id, req.body);
+    res.json(summary(c));
+  }));
+  r.post('/conversations/:id/reminder', (req, res) => {
+    const c = mustGet(req.params.id, res);
+    if (c) res.json({ text: orchestrator.sendReminder(c) });
+  });
+  r.post('/conversations/:id/voice-call', wrap(async (req, res) => {
+    const c = mustGet(req.params.id, res);
+    if (c) res.json(await orchestrator.placeVoiceCall(c));
+  }));
+  r.post('/conversations/:id/voice-digit', wrap(async (req, res) => {
+    res.json(await orchestrator.handleVoiceDigit(req.params.id, String(req.body?.digit || '')));
+  }));
+
+  r.get('/timeline/:awb', (req, res) => res.json(db.getTimeline(req.params.awb)));
+  r.get('/metrics', (req, res) => res.json(computeMetrics(db)));
+  r.get('/brands', (req, res) => res.json(listBrands()));
+
+  // NDR queue and ingestion
+  r.get('/ndr-events', (req, res) => res.json(db.listNdrEvents({ pending: req.query.pending === 'true', limit: Number(req.query.limit || 50) }).map((e) => ({
+    event_id: e.event_id, awb: e.awb, reason_code: e.reason_code, attempt: e.attempt, received_at: e.received_at, conversation_id: e.conversation_id,
+  }))));
+  r.post('/ingest/poll', wrap(async (req, res) => res.json(await ingestor.poll())));
+  r.post('/ingest/start', wrap(async (req, res) => res.json({ started: await ingestor.startNext(Number(req.body?.count || 5)) })));
+  r.post('/scheduler/tick', wrap(async (req, res) => { await scheduler.tick(); res.json({ ok: true }); }));
+
+  // Current state of the shipment in the TMS (for checking write-backs).
+  r.get('/tms/shipments/:awb', wrap(async (req, res) => {
+    const tms = tmsClientFor(await ingestor.ownApiKey(), { baseUrl: config.tms.baseUrl });
+    res.json(await tms.getShipment(req.params.awb));
+  }));
+
+  r.get('/config', (req, res) => res.json({
+    tms_base_url: config.tms.baseUrl, eval_hooks: config.evalHooksEnabled, llm: Boolean(config.llm.apiKey), llm_model: config.llm.model,
+    voice: Boolean(config.twilio.accountSid), follow_up: config.followUp,
+  }));
+
+  return r;
+}
+
+export function webhookRoutes({ ingestor }) {
+  const r = express.Router();
+  // TMS pushes NDR events here (alternative to polling).
+  r.post('/tms/ndr', (req, res) => {
+    const events = Array.isArray(req.body) ? req.body : [req.body];
+    const added = events.filter((e) => e?.event_id && e?.awb).map((e) => ingestor.receive(e)).filter(Boolean).length;
+    res.status(202).json({ received: events.length, added });
+  });
+  return r;
+}
+
+export function voiceRoutes({ orchestrator }) {
+  const r = express.Router();
+  // Twilio <Gather> callback with the pressed digit.
+  r.post('/gather/:id', express.urlencoded({ extended: false }), async (req, res) => {
+    await orchestrator.handleVoiceDigit(req.params.id, String(req.body?.Digits || '')).catch(() => {});
+    res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Thank you. Goodbye.</Say></Response>');
+  });
+  return r;
+}

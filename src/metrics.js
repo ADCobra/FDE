@@ -1,0 +1,55 @@
+// Ops metrics (M5): contacted, resolved, rescued %, time to resolve, plus
+// breakdowns and the ₹ cost per rescued shipment (G1).
+import { config } from './config.js';
+
+export function computeMetrics(db) {
+  const q = (sql, ...args) => db.raw.prepare(sql).all(...args);
+  const one = (sql, ...args) => db.raw.prepare(sql).get(...args);
+
+  const contacted = one('SELECT COUNT(*) AS n FROM conversations').n;
+  const replied = one('SELECT COUNT(*) AS n FROM conversations WHERE last_customer_at IS NOT NULL').n;
+  const byStatus = Object.fromEntries(q('SELECT status, COUNT(*) AS n FROM conversations GROUP BY status').map((r) => [r.status, r.n]));
+  const rescued = byStatus.resolved || 0;
+  const rto = byStatus.rto_confirmed || 0;
+  const resolved = rescued + rto;
+
+  const durations = q(`SELECT (julianday(resolved_at) - julianday(created_at)) * 86400 AS s FROM conversations
+    WHERE status IN ('resolved','rto_confirmed') AND resolved_at IS NOT NULL ORDER BY s`).map((r) => r.s);
+  const median = durations.length ? durations[Math.floor(durations.length / 2)] : null;
+  const avg = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : null;
+
+  const outcomes = Object.fromEntries(q(`SELECT json_extract(outcome, '$.type') AS t, COUNT(*) AS n FROM conversations
+    WHERE status IN ('resolved','rto_confirmed') GROUP BY t`).map((r) => [r.t, r.n]));
+  const byReason = q(`SELECT reason, COUNT(*) AS contacted, SUM(status = 'resolved') AS rescued, SUM(status = 'rto_confirmed') AS rto
+    FROM conversations GROUP BY reason ORDER BY contacted DESC`);
+  const byLanguage = q(`SELECT language, COUNT(*) AS contacted, SUM(status = 'resolved') AS rescued FROM conversations GROUP BY language ORDER BY contacted DESC`);
+
+  const llm = one('SELECT COALESCE(SUM(cost_inr), 0) AS inr, COALESCE(SUM(input_tokens), 0) AS inTok, COALESCE(SUM(output_tokens), 0) AS outTok, COUNT(*) AS calls FROM llm_usage');
+  const writes = one(`SELECT COUNT(*) AS total, SUM(status = 'succeeded') AS ok, SUM(status = 'failed') AS failed, SUM(reconciled) AS reconciled, SUM(attempts) AS attempts FROM tms_writes`);
+
+  const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+  return {
+    contacted,
+    replied,
+    reply_rate_pct: pct(replied, contacted),
+    resolved,
+    rescued,
+    rto_confirmed: rto,
+    rescued_pct: pct(rescued, contacted),
+    needs_human: byStatus.needs_human || 0,
+    active: byStatus.active || 0,
+    opted_out: byStatus.opted_out || 0,
+    no_response: byStatus.no_response || 0,
+    closed_abusive: byStatus.closed_abusive || 0,
+    time_to_resolve_median_s: median,
+    time_to_resolve_avg_s: avg,
+    outcomes,
+    by_reason: byReason,
+    by_language: byLanguage,
+    llm: { calls: llm.calls, input_tokens: llm.inTok, output_tokens: llm.outTok, cost_inr: Math.round(llm.inr * 100) / 100 },
+    cost_per_rescue_inr: rescued ? Math.round((llm.inr / rescued) * 100) / 100 : null,
+    rto_cost_avoided_inr: rescued * config.rtoCostInr,
+    tms_writes: { total: writes.total || 0, succeeded: writes.ok || 0, failed: writes.failed || 0, reconciled_after_lost_response: writes.reconciled || 0, attempts: writes.attempts || 0 },
+    ndr_queue: db.countNdrEvents(),
+  };
+}
