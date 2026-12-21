@@ -1,0 +1,20 @@
+# One-click deploy on Render (render.com). Set the secret values in the dashboard.
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: TMS_BASE_URL
+        value: https://d1koyi9gmfyw6w.cloudfront.net
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: PUBLIC_URL
+        sync: false
+      - key: TMS_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: claude-opus-5-5
