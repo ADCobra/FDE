@@ -47,10 +47,10 @@ The second call returns only after the agent has finished acting, including the 
 | M1 Discovery | `docs/discovery.md` | Users, today's process, metrics (RTO rate, re-attempt success), scope, risks |
 | M2 TMS integration | `src/tms/` | Sliding-window limiter (30/min per key), retries with backoff + jitter, `Retry-After`, multi-style pagination, idempotent writes that survive lost responses |
 | M3 Agent | `src/agent/` | Opening per failure reason; replies in English, Hindi, Hinglish, Tamil, Tanglish; collects slot / address + pincode + landmark / prepaid / return; reads it back for YES; one reminder; polite close on refusal or abuse |
-| M4 Write-back + timeline | `orchestrator.execute`, `timeline` table | Re-attempt scheduled, address updated, payment mode changed, RTO confirmed; every event on a per-shipment timeline |
-| M5 Ops console | `public/`, `src/routes/ops.js`, `src/metrics.js` | Live list with filters, conversation view, human takeover, metrics (contacted, resolved, rescued %, time to resolve) |
+| M4 Write-back + timeline | `orchestrator.execute`, `timeline` table | Re-attempt scheduled, address updated, payment mode changed, RTO confirmed; every event on a per-shipment timeline, including each write attempt, read-back and idempotency key |
+| M5 Ops console | `public/`, `src/routes/ops.js`, `src/metrics.js` | Live updates (server-sent events), filters, conversation view, human takeover that visibly pauses the bot, metrics (contacted, resolved, rescued %, time to resolve), per-brand rescued % and ₹ saved, write traces with "replay with same key", kill switch, outcome correction |
 | M6 Safety | `src/agent/safety.js` | PII masked before the LLM and in every log line; reply guard blocks refund/discount promises; STOP opts out per phone number |
-| G1 Eval harness | `eval/run.js` | Replays the 300 sample conversations; outcome accuracy, TMS consistency, ₹ LLM cost per rescued shipment |
+| G1 Eval harness | `eval/run.js`, `eval/adversarial.json` | 300 sample conversations plus 47 hand-written adversarial ones; outcome accuracy, TMS consistency, detail checks, all-in ₹ cost per rescued shipment (LLM tokens + WhatsApp + voice) |
 | G2 Brand config | `config/brands.json` | Tone, allowed actions, languages, reschedule window, voice on/off per brand |
 | Bonus: voice | `src/channels/voice.js`, `src/scheduler.js` | One outbound call after the reminder, in the customer's language, keypad 1/2/3; real via Twilio or simulated in the console |
 | Bonus: pincode | `src/agent/pincode.js` | Format, zone, serviceability via TMS with a local fallback |
@@ -60,10 +60,21 @@ The second call returns only after the agent has finished acting, including the 
 
 ```bash
 npm test                    # unit + end-to-end tests (mock TMS with random 500s and lost responses)
-npm run eval -- --chaos     # replay the sample conversations, writes eval/report.md
+npm run eval -- --chaos     # replay the 300 sample conversations, writes eval/report.md
+npm run eval:adversarial    # 47 hand-written hard cases, writes eval/report-adversarial.md
 ```
 
-Latest local eval (synthetic sample set, rule-based NLU, TMS chaos on): 99.7% outcome accuracy, 100% TMS consistency, 89 lost write responses reconciled with no double booking. The synthetic conversations were written alongside the rules, so this number is optimistic; hidden conversations are where the LLM path earns its keep.
+Latest local results:
+- **Sample set** (synthetic, TMS chaos on): 99.7% outcome accuracy, 100% TMS consistency, 102 lost write responses reconciled with no double booking. These conversations were written alongside the rules, so this number is optimistic.
+- **Adversarial set** (written separately from the rules: changes of mind, vague slots, wrong pincodes, Tamil and Hindi script, abuse, off-topic, prompt injection, negation): 82% on the first run; every miss became a fix and a test; now 100% with rules only and with Gemini.
+- **₹ cost per rescued shipment**: about ₹0.19 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
+
+## Docs
+
+- [docs/discovery.md](docs/discovery.md): problem, users, scope, metrics, week-1 rollout gates, risks
+- [docs/architecture.md](docs/architecture.md): how a message travels through the system, idempotency design
+- [docs/incident-playbook.md](docs/incident-playbook.md): what to do about a wrong reschedule (kill switch, correction)
+- [docs/walkthrough.md](docs/walkthrough.md): demo script, module-by-module explanation, likely questions
 
 ## Configuration
 
