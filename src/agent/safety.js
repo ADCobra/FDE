@@ -11,7 +11,7 @@ const PATTERNS = [
   [/\b[1-8]\d{2}\s?\d{3}\b/g, '<PINCODE>'],
   // House / flat numbers: "Flat 302", "H.No 45", "#12", "No. 14", "मकान नंबर 45"
   [/(?:flat|house|h\.?\s?no\.?|door|plot|no\.|#|मकान\s?(?:नंबर|नं\.?)|வீட்டு\s?எண்)\s*[:-]?\s*[\w/-]*\d[\w/-]*/gi, '<HOUSE_NO>'],
-  [/\b\d{1,4}(?:\/\d{1,4})?,/g, '<HOUSE_NO>,'],
+  [/\b\d{1,4}(?:\/\d{1,4})?,(?=\s+\p{L})/gu, '<HOUSE_NO>,'], // "14, Temple Street"
   [/\b\d{12}\b/g, '<ID_NUMBER>'],
 ];
 
