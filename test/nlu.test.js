@@ -117,3 +117,13 @@ test('policy reads the outcome back before executing', () => {
   const b = decide({ conv: { ...conv, state: a.state, draft: a.draft }, u: { intent: 'yes' }, brand, today });
   assert.equal(b.execute, true);
 });
+
+test('Gemini output is validated before the policy sees it', async () => {
+  const { validateLlmOutput } = await import('../src/agent/llm.js');
+  assert.equal(validateLlmOutput({ intent: 'make_coffee' }), null);
+  const v = validateLlmOutput({ intent: 'reschedule', slot: 'NIGHT', language: 'fr', is_abusive: 'yes', landmark: '  ' });
+  assert.equal(v.slot, null);
+  assert.equal(v.language, null);
+  assert.equal(v.is_abusive, true);
+  assert.equal(v.landmark, null);
+});

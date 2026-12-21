@@ -15,7 +15,7 @@ import { openDb } from '../src/db.js';
 import { createOrchestrator } from '../src/agent/orchestrator.js';
 import { SlidingWindowLimiter } from '../src/tms/rateLimiter.js';
 import { computeMetrics } from '../src/metrics.js';
-import { llmEnabled } from '../src/agent/llm.js';
+import { llmEnabled, llmModelName } from '../src/agent/llm.js';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -104,7 +104,7 @@ async function main() {
   const report = {
     file,
     conversations: results.length,
-    nlu: llmEnabled() ? `llm (${config.llm.model}) + rules` : 'rules only',
+    nlu: llmEnabled() ? `llm (${llmModelName()}) + rules` : 'rules only',
     chaos: flag('chaos'),
     outcome_accuracy_pct: pct(results.filter((r) => r.correct).length, results.length),
     tms_consistency_pct: pct(results.filter((r) => r.tmsOk).length, results.length),

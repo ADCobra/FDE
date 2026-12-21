@@ -28,13 +28,19 @@ export const config = {
   evalHooksEnabled: env.ENABLE_EVAL_HOOKS === 'true',
 
   llm: {
+    // Provider: 'gemini', 'anthropic', or 'auto' (Gemini if GEMINI_API_KEY is set, else Anthropic).
+    provider: env.LLM_PROVIDER || 'auto',
     apiKey: env.ANTHROPIC_API_KEY || '',
     model: env.LLM_MODEL || 'claude-opus-5-5',
+    geminiApiKey: env.GEMINI_API_KEY || '',
+    geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     // USD per million tokens, used for the ₹ cost-per-rescue metric.
     prices: {
       'claude-opus-5-5': { input: 4, output: 20 },
       'claude-sonnet-5-5': { input: 2, output: 10 },
       'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+      // Gemini price is an estimate; set GEMINI_PRICE_IN / GEMINI_PRICE_OUT (USD per 1M tokens) from Google's pricing page.
+      gemini: { input: num(env.GEMINI_PRICE_IN, 0.1), output: num(env.GEMINI_PRICE_OUT, 0.4) },
     },
     usdToInr: num(env.USD_TO_INR, 85),
   },

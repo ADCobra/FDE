@@ -5,6 +5,7 @@ import { maskPhone } from '../agent/safety.js';
 import { listBrands } from '../brands.js';
 import { config } from '../config.js';
 import { tmsClientFor } from '../tms/client.js';
+import { llmEnabled, llmModelName } from '../agent/llm.js';
 
 const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
@@ -87,7 +88,7 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
   }));
 
   r.get('/config', (req, res) => res.json({
-    tms_base_url: config.tms.baseUrl, eval_hooks: config.evalHooksEnabled, llm: Boolean(config.llm.apiKey), llm_model: config.llm.model,
+    tms_base_url: config.tms.baseUrl, eval_hooks: config.evalHooksEnabled, llm: llmEnabled(), llm_model: llmModelName(),
     voice: Boolean(config.twilio.accountSid), follow_up: config.followUp,
   }));
 

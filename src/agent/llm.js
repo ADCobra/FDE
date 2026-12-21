@@ -1,4 +1,6 @@
-// LLM-assisted understanding (Claude via the official Anthropic SDK).
+// LLM-assisted understanding. Two providers, same JSON schema:
+//   - Google Gemini (REST generateContent with a JSON response schema)
+//   - Anthropic Claude (official SDK, structured outputs)
 //
 // The LLM only EXTRACTS structure from the customer's message (intent, date,
 // slot, flags). It never writes the reply and never decides what to do: the
@@ -53,10 +55,20 @@ landmark: a nearby place they mention ("near SBI ATM"), else null.`;
 let client = null;
 const getClient = () => (client ||= new Anthropic({ apiKey: config.llm.apiKey }));
 
-export const llmEnabled = () => Boolean(config.llm.apiKey) && process.env.LLM_DISABLED !== 'true';
+/** Which provider to use: 'gemini' | 'anthropic' | null (rules only). */
+export function llmProvider() {
+  if (process.env.LLM_DISABLED === 'true') return null;
+  const { provider, geminiApiKey, apiKey } = config.llm;
+  if (provider === 'gemini') return geminiApiKey ? 'gemini' : null;
+  if (provider === 'anthropic') return apiKey ? 'anthropic' : null;
+  if (geminiApiKey) return 'gemini';
+  return apiKey ? 'anthropic' : null;
+}
+export const llmEnabled = () => llmProvider() !== null;
+export const llmModelName = () => (llmProvider() === 'gemini' ? config.llm.geminiModel : config.llm.model);
 
 export function costInr(model, usage) {
-  const p = config.llm.prices[model] || config.llm.prices['claude-opus-5-5'];
+  const p = config.llm.prices[model] || (String(model).startsWith('gemini') ? config.llm.prices.gemini : config.llm.prices['claude-opus-5-5']);
   const usd = ((usage.input_tokens || 0) * p.input + (usage.output_tokens || 0) * p.output) / 1_000_000;
   return usd * config.llm.usdToInr;
 }
@@ -67,7 +79,13 @@ export function costInr(model, usage) {
  * @returns { result, usage } or null on any failure
  */
 export async function understandWithLlm(maskedText, ctx) {
-  if (!llmEnabled()) return null;
+  const provider = llmProvider();
+  if (!provider) return null;
+  const prompt = `TODAY: ${ctx.today}\nFailure reason: ${ctx.reason}\nAssistant's last question: ${ctx.lastQuestion || '(none)'}\nCustomer message: """${maskedText}"""`;
+  return provider === 'gemini' ? understandWithGemini(prompt) : understandWithClaude(prompt);
+}
+
+async function understandWithClaude(prompt) {
   const model = config.llm.model;
   try {
     const response = await getClient().messages.parse({
@@ -75,10 +93,7 @@ export async function understandWithLlm(maskedText, ctx) {
       max_tokens: 4000,
       system: SYSTEM,
       output_config: { effort: 'low', format: jsonSchemaOutputFormat(SCHEMA) },
-      messages: [{
-        role: 'user',
-        content: `TODAY: ${ctx.today}\nFailure reason: ${ctx.reason}\nAssistant's last question: ${ctx.lastQuestion || '(none)'}\nCustomer message: """${maskedText}"""`,
-      }],
+      messages: [{ role: 'user', content: prompt }],
     });
     const usage = { input_tokens: response.usage?.input_tokens || 0, output_tokens: response.usage?.output_tokens || 0 };
     if (response.stop_reason === 'refusal' || !response.parsed_output) {
@@ -92,6 +107,72 @@ export async function understandWithLlm(maskedText, ctx) {
   }
 }
 
+// Gemini via its REST API (no extra dependency). The response is constrained to
+// SCHEMA with responseMimeType + responseJsonSchema, then validated again here.
+async function understandWithGemini(prompt, fetchImpl = globalThis.fetch) {
+  const model = config.llm.geminiModel;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  // One quick retry: Gemini often answers 429/503 "high demand" for a moment.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const out = await geminiOnce(url, model, prompt, fetchImpl);
+    if (out !== 'retry') return out;
+    if (attempt === 1) await new Promise((r) => setTimeout(r, 800));
+  }
+  return null;
+}
+
+async function geminiOnce(url, model, prompt, fetchImpl) {
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.llm.geminiApiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseJsonSchema: SCHEMA,
+          // Extraction is easy: keep thinking low for speed and cost (Gemini 3+ only).
+          ...(/^gemini-[3-9]/.test(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    const data = await res.json();
+    if (res.status === 429 || res.status === 503) { log.warn('gemini busy', { status: res.status }); return 'retry'; }
+    if (!res.ok) throw new Error(data?.error?.message || `gemini ${res.status}`);
+    const usage = { input_tokens: data.usageMetadata?.promptTokenCount || 0, output_tokens: (data.usageMetadata?.candidatesTokenCount || 0) + (data.usageMetadata?.thoughtsTokenCount || 0) };
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    const result = validate(parseJson(text));
+    if (!result) log.warn('gemini gave no usable output', { finishReason: data.candidates?.[0]?.finishReason });
+    return { result, usage, model };
+  } catch (err) {
+    log.warn('gemini call failed, using rules', { error: err.message });
+    return null;
+  }
+}
+
+const parseJson = (text) => { try { return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return null; } };
+
+// Keeps only values the schema allows, so a sloppy reply can't confuse the policy.
+function validate(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const intents = SCHEMA.properties.intent.enum;
+  if (!intents.includes(obj.intent)) return null;
+  return {
+    intent: obj.intent,
+    date: typeof obj.date === 'string' ? obj.date : null,
+    slot: ['MORNING', 'AFTERNOON', 'EVENING', 'ANY'].includes(obj.slot) ? obj.slot : null,
+    address_mentioned: Boolean(obj.address_mentioned),
+    landmark: typeof obj.landmark === 'string' && obj.landmark.trim() ? obj.landmark.trim() : null,
+    is_abusive: Boolean(obj.is_abusive),
+    asks_refund_or_discount: Boolean(obj.asks_refund_or_discount),
+    wants_human: Boolean(obj.wants_human),
+    language: SCHEMA.properties.language.enum.includes(obj.language) ? obj.language : null,
+  };
+}
+export { validate as validateLlmOutput };
+
 /** Merges LLM output into the rule-based result. Rules win on deterministic fields. */
 export function mergeUnderstanding(rules, llm, today) {
   if (!llm) return rules;
@@ -99,12 +180,17 @@ export function mergeUnderstanding(rules, llm, today) {
   const validDate = typeof llm.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(llm.date) && llm.date >= today;
   if (llm.intent && llm.intent !== 'unclear') {
     // Keep the rules' intent when it came from a hard signal (menu number, address with pincode).
-    const hardRule = rules.intent && (rules.addressText || /^\s*[1-4]\s*$/.test(rules.rawText || ''));
+    // Also keep a clear yes/no from the rules: "haan" to a confirmation question must stay a yes,
+    // even if the LLM reads it as "reschedule" because the question was about a date.
+    const hardRule = rules.intent && (rules.addressText || /^\s*[1-4]\s*$/.test(rules.rawText || '') || ['yes', 'no'].includes(rules.intent));
     if (!hardRule) u.intent = llm.intent;
   }
-  u.date = rules.date || (validDate ? llm.date : null);
-  u.slot = rules.slot || llm.slot || null;
-  u.landmark = rules.landmark || llm.landmark || null;
+  // A plain yes/no carries no new details. The LLM tends to copy the date from the question
+  // it was shown ("Confirm Tue 22 Dec?"), which the policy would read as a change request.
+  const plainAnswer = ['yes', 'no'].includes(u.intent);
+  u.date = rules.date || (validDate && !plainAnswer ? llm.date : null);
+  u.slot = rules.slot || (plainAnswer ? null : llm.slot) || null;
+  u.landmark = rules.landmark || (plainAnswer ? null : llm.landmark) || null;
   u.abusive = rules.abusive || llm.is_abusive;
   u.asksMoney = rules.asksMoney || llm.asks_refund_or_discount;
   u.wantsHuman = rules.wantsHuman || llm.wants_human || llm.intent === 'human';

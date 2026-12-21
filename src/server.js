@@ -2,7 +2,7 @@
 import { config } from './config.js';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
-import { llmEnabled } from './agent/llm.js';
+import { llmEnabled, llmModelName } from './agent/llm.js';
 import { log } from './util/log.js';
 
 const db = openDb(config.dbPath);
@@ -13,7 +13,7 @@ app.listen(config.port, () => {
     url: config.publicUrl,
     tms: config.tms.baseUrl,
     eval_hooks: config.evalHooksEnabled,
-    llm: llmEnabled() ? config.llm.model : 'off (rule-based NLU)',
+    llm: llmEnabled() ? llmModelName() : 'off (rule-based NLU)',
   });
   scheduler.start();
   if (process.env.DISABLE_POLLING !== 'true') ingestor.start();

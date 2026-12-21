@@ -21,7 +21,7 @@ npm run dev
 
 To use the hosted sandbox instead of the mock, set `TMS_BASE_URL` in `.env` (and optionally `TMS_API_KEY`; otherwise a tenant is created with `POST /v1/sandbox/tenants`), then run `npm start`.
 
-To turn on the LLM, set `ANTHROPIC_API_KEY` in `.env`. Without it, the rule-based understanding is used and everything still works.
+To turn on the LLM, set `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) or `ANTHROPIC_API_KEY` in `.env`. With both set, Gemini is used unless `LLM_PROVIDER=anthropic`. Without a key, the rule-based understanding is used and everything still works. The default Gemini model is `gemini-3.5-flash-lite`; change it with `GEMINI_MODEL`.
 
 ## Test hooks (for the automated contest tests)
 
@@ -67,11 +67,11 @@ Latest local eval (synthetic sample set, rule-based NLU, TMS chaos on): 99.7% ou
 
 ## Configuration
 
-See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`.
+See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`.
 
 ## Deploy
 
-A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → this repo, then set `PUBLIC_URL`, `ANTHROPIC_API_KEY` and (optionally) `TMS_API_KEY`. Note: SQLite lives on the container's disk, so data resets on redeploy unless a persistent disk is attached.
+A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → this repo, then set `PUBLIC_URL`, `GEMINI_API_KEY` and (optionally) `TMS_API_KEY`. Note: SQLite lives on the container's disk, so data resets on redeploy unless a persistent disk is attached.
 
 ## Data
 
