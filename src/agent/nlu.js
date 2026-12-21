@@ -107,7 +107,27 @@ function buildDate(today, day, month, yearHint) {
 }
 
 // ---------- time slots ----------
+// "kal subah nahi, parso shaam" / "tomorrow but not in the morning, evening works":
+// split into clauses and take the slot from the last clause that isn't negated.
+// If the only slot mentioned is negated ("subah nahi"), return null so we ask again.
+// Found by the incident-playbook drill (docs/incident-playbook.md).
+const NEGATION = /\b(?:nahi|nahin|not|don'?t|illa|illai|vendam|venam)\b|नहीं|மாட்டேன்|இல்லை|வேண்டாம்/i;
+const CLAUSE_BREAK = /[,;.!?]|\b(?:but|lekin|par|magar|aana|aanaa)\b|लेकिन|पर|ஆனா|ஆனால்/i;
 export function parseSlot(text) {
+  const lower = text.toLowerCase();
+  if (!NEGATION.test(lower)) return parseSlotPlain(lower);
+  const clauses = lower.split(new RegExp(CLAUSE_BREAK.source, 'gi'));
+  let negatedOnly = null;
+  for (const clause of clauses.reverse()) {
+    const slot = parseSlotPlain(clause);
+    if (!slot) continue;
+    if (!NEGATION.test(clause)) return slot;
+    negatedOnly ||= slot;
+  }
+  return negatedOnly ? null : parseSlotPlain(lower);
+}
+
+function parseSlotPlain(text) {
   const t = text.toLowerCase();
   const time = t.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm|baje|bje)\b/) || t.match(/(\d{1,2})\s*बजे/);
   if (time) {

@@ -127,3 +127,10 @@ test('Gemini output is validated before the policy sees it', async () => {
   assert.equal(v.is_abusive, true);
   assert.equal(v.landmark, null);
 });
+
+test('a negated slot is skipped (incident-playbook drill)', () => {
+  assert.equal(parseSlot('kal subah nahi, parso shaam'), 'EVENING');
+  assert.equal(parseSlot('tomorrow but not in the morning, evening works'), 'EVENING');
+  assert.equal(parseSlot('naalai kaalai illa, saayangalam vaanga'), 'EVENING');
+  assert.equal(parseSlot('subah nahi chalega'), null);
+});

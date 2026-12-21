@@ -12,20 +12,15 @@ Dellivery ships for ~2,000 D2C brands. About 18% of cash-on-delivery (COD) order
 | TMS (system user) | Clean, exactly-once write-backs: re-attempt scheduled, address updated, payment mode changed, RTO confirmed. |
 
 ## 3. Today's process
-1. Courier marks the attempt failed with a reason code in the TMS.
-2. NDR shows up in an ops queue the next morning.
-3. An ops agent calls the customer (often unreachable), then edits the shipment in the TMS by hand.
-4. If nobody acts within the courier's window (usually 2–3 attempts), the parcel goes RTO automatically.
-
-Pain points: calls happen late, in one language, with no record of what was said, and manual TMS edits sometimes double-book re-attempts.
+The courier marks the attempt failed with a reason code. The NDR reaches an ops queue the next morning, an agent calls (often unreachable), then edits the shipment in the TMS by hand. If nobody acts within 2–3 attempts, the parcel goes RTO. Pain points: late calls, one language, no record of what was said, and manual edits that sometimes double-book re-attempts.
 
 ## 4. What we are building (scope)
-- **Ingest** NDR events from the TMS (polling with pagination, plus a webhook endpoint).
-- **Agent** that opens the right conversation per failure reason on a WhatsApp-style chat, replies in the customer's language (English, Hindi, Hinglish, Tamil, Tanglish), and collects a structured outcome: new date and slot, corrected address with pincode and landmark, switch to prepaid, or a confirmed return. It confirms the outcome back before acting, sends one reminder if there is no reply, and closes politely on refusal or abuse.
-- **Write-back** to the TMS with retries, backoff, rate limiting and idempotency (no double reschedules even when the TMS loses the response to a write that succeeded), plus a per-shipment timeline of every event.
-- **Ops console**: live list with filters, conversation view, human takeover, and metrics.
-- **Safety**: PII masked before any LLM call and in logs, no refund or discount promises, "STOP" opts the customer out.
-- **Good to have / bonus**: per-brand config (tone, allowed actions, languages), an eval harness on the sample conversations with ₹ cost per rescued shipment, outbound voice call for non-repliers, pincode serviceability check, replies in Tamil and Hindi script.
+- **Ingest** NDR events from the TMS (paginated polling plus a webhook).
+- **Agent** on a WhatsApp-style chat: the right opening per failure reason, replies in the customer's language (English, Hindi, Hinglish, Tamil, Tanglish), a structured outcome (new slot, corrected address with pincode check and landmark, switch to prepaid, or a confirmed return), confirmation before acting, one reminder, polite close on refusal or abuse.
+- **Write-back** with retries, backoff, rate limiting and idempotency, plus a per-shipment timeline.
+- **Ops console**: live list, filters, conversation view, human takeover, metrics, kill switch.
+- **Safety**: PII masked before the LLM and in logs, no refund or discount promises, STOP opts out.
+- **Extras**: per-brand config, eval harness with ₹ cost per rescue, outbound voice call, pincode serviceability, Tamil and Hindi script.
 
 ## 5. Non-scope (for this 5-day pilot)
 - Real WhatsApp Business API onboarding (template approval, opt-in records). The web chat uses the same message interface, so swapping the channel is an adapter change.
@@ -43,24 +38,36 @@ Pain points: calls happen late, in one language, with no record of what was said
 | Rescue rate | NDRs with a rescue outcome written back (new slot, address fix, prepaid) ÷ contacted | ≥ 35% |
 | Time to resolve | Median time from first message to outcome written | < 2 hours |
 | Write-back correctness | Duplicate or wrong TMS writes found in audit | 0 |
-| Cost per rescued shipment | LLM + messaging cost ÷ rescued shipments | < ₹5 (vs ₹150–200 saved) |
+| Cost per rescued shipment | LLM + WhatsApp + voice cost ÷ rescued shipments | < ₹5 (eval: ₹0.19) |
 | Opt-out and complaint rate | STOP replies and abuse escalations ÷ contacted | < 3% |
 
 Re-attempt success and RTO rate need delivery results from the TMS after the pilot window; the console tracks the leading indicators (contacted, resolved, rescued %, time to resolve) live.
 
-## 7. Risks and mitigations
+## 7. Week-1 rollout and metrics
+**Plan.** Day 1–2: 3 brands, 10% of their NDRs, with a random holdout that stays on manual calls (so the RTO drop is measured, not assumed); ops reviews every written outcome. Day 3–5: 50% if all gates hold. Day 6–7: 100% for those brands; decide on wave 2.
+
+| Watched daily | Gate: pause or roll back if |
+|---|---|
+| Wrong or duplicate TMS writes (audit of all writes vs chat) | any (kill switch, see [incident playbook](incident-playbook.md)) |
+| Wrong-outcome rate (ops reviews 50 chats a day) | > 2% |
+| Reply rate / rescue rate | < 40% / < 25% |
+| STOP + abuse rate | > 3% |
+| Human takeover rate | > 15% (bot not understanding) |
+| Median time to resolve | > 2 h |
+| ₹ cost per rescue | > ₹5 |
+| Re-attempt delivered, treated vs holdout (lagging, D+2) | not better than holdout by day 7 |
+
+## 8. Risks and mitigations
 | Risk | Mitigation |
 |---|---|
 | Double reschedule when the TMS times out after a successful write | Local write ledger keyed by idempotency key, `Idempotency-Key` header, and a read-back of the shipment before any retry of an ambiguous failure. |
 | TMS rate limit (30 req/min) and random 500s | Shared sliding-window limiter per API key, exponential backoff with jitter, honouring `Retry-After`. |
-| Wrong outcome from the LLM (for example a misread date) | LLM only extracts intent and fields; a deterministic state machine decides, validates dates and pincodes, and always reads the outcome back to the customer for a "yes" before writing. Rule-based NLU is the fallback when the LLM is unavailable or refuses. |
+| Wrong outcome (for example a misread date) | LLM only extracts; a deterministic state machine decides, validates dates and pincodes, and reads the outcome back for a "yes" before writing. If one slips through: [incident playbook](incident-playbook.md) (kill switch, correction with a new idempotency key). |
 | Customer PII leaking to a third party | Phone, email, name, pincode and house numbers are masked before the LLM call and in logs; address text is parsed locally. |
 | Bot promises a refund or discount | Replies come from reviewed templates; an outbound guard blocks refund/discount wording in every supported language. |
 | Annoying customers | One reminder only, one voice call only, STOP honoured instantly and remembered per phone number. |
-| Abuse or off-topic chats | Polite close on abuse, gentle steer back on off-topic, human takeover on request. |
-| Language coverage gaps | Script and keyword detection for 5 language variants; brands can restrict languages; unknown falls back to English with a number menu. |
 
-## 8. Open questions for Dellivery
+## 9. Open questions for Dellivery
 - Exact courier cut-off: can a re-attempt be booked for the same day, and how many days ahead?
 - Which brands allow the prepaid switch, and who sends the payment link?
 - Is there a WhatsApp Business number and approved templates for the first outbound message?
