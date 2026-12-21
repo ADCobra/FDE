@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { tmsClientFor } from '../tms/client.js';
 import { llmEnabled, llmModelName } from '../agent/llm.js';
 import { idempotentWrite } from '../tms/writeback.js';
+import { validTwilioSignature } from '../channels/voice.js';
 
 const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
@@ -142,12 +143,27 @@ export function webhookRoutes({ ingestor }) {
   return r;
 }
 
-export function voiceRoutes({ orchestrator }) {
+export function voiceRoutes({ orchestrator, db }) {
   const r = express.Router();
+  r.use(express.urlencoded({ extended: false }));
+  // With real Twilio keys, only accept callbacks signed by Twilio.
+  r.use((req, res, next) => {
+    if (!config.twilio.authToken) return next();
+    const url = `${config.publicUrl}${req.originalUrl}`;
+    if (validTwilioSignature(url, req.body || {}, req.get('x-twilio-signature'))) return next();
+    res.status(403).send('bad signature');
+  });
   // Twilio <Gather> callback with the pressed digit.
-  r.post('/gather/:id', express.urlencoded({ extended: false }), async (req, res) => {
-    await orchestrator.handleVoiceDigit(req.params.id, String(req.body?.Digits || '')).catch(() => {});
-    res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Thank you. Goodbye.</Say></Response>');
+  r.post('/gather/:id', async (req, res) => {
+    const result = await orchestrator.handleVoiceDigit(req.params.id, String(req.body?.Digits || '')).catch(() => null);
+    const said = { reschedule: 'Your delivery is booked for tomorrow.', human: 'Our team will call you back shortly.', rto: 'We will return the parcel to the seller.' }[result?.action] || 'Thank you.';
+    res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${said} Goodbye.</Say></Response>`);
+  });
+  // Twilio call status (completed, no-answer, busy, failed) goes on the timeline.
+  r.post('/status/:id', (req, res) => {
+    const conv = db?.getConversation(req.params.id);
+    if (conv) db.addTimeline(conv.awb, conv.id, 'voice_call_status', { status: req.body?.CallStatus, duration_s: Number(req.body?.CallDuration || 0) });
+    res.sendStatus(204);
   });
   return r;
 }

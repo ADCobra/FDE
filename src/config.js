@@ -56,6 +56,9 @@ export const config = {
     accountSid: env.TWILIO_ACCOUNT_SID || '',
     authToken: env.TWILIO_AUTH_TOKEN || '',
     fromNumber: env.TWILIO_FROM_NUMBER || '',
+    // Trial accounts can only call verified numbers, and the demo customers are
+    // fake, so every demo call goes to this number instead of the customer's.
+    demoTo: env.TWILIO_DEMO_TO || '',
   },
 
   // Business numbers used in metrics.

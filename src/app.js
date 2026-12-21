@@ -25,7 +25,7 @@ export function createApp({ db, tmsOptions = {}, now } = {}) {
   app.use('/api/chat', chatRoutes({ db, orchestrator }));
   app.use('/api/ops', opsRoutes({ db, orchestrator, ingestor, scheduler }));
   app.use('/api/webhooks', webhookRoutes({ ingestor }));
-  app.use('/api/voice', voiceRoutes({ orchestrator }));
+  app.use('/api/voice', voiceRoutes({ orchestrator, db }));
 
   // Static pages: ops console at /, customer chat at /chat/:id, mock payment page.
   const pub = path.resolve('public');
