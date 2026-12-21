@@ -47,6 +47,7 @@ async function loadConfig() {
     '<span class="badge" id="liveBadge">Connecting…</span>',
   ].join('');
   if (typeof showLive === 'function' && live) showLive();
+  setKill(c.writes_paused);
   const brands = await api('/brands');
   $('#fBrand').innerHTML = '<option value="">All brands</option>' + brands.filter((b) => b.id !== 'default').map((b) => `<option value="${esc(b.id)}">${esc(b.display_name)}</option>`).join('');
 }
@@ -78,6 +79,16 @@ async function loadMetrics() {
     <div class="bar-row"><span>${esc(REASON[r.reason] || r.reason)}</span>
       <div class="bar" title="rescued / RTO / open"><i style="width:${(r.rescued / max) * 100}%;background:var(--green)"></i><i style="width:${(r.rto / max) * 100}%;background:var(--violet)"></i><i style="width:${((r.contacted - r.rescued - r.rto) / max) * 100}%;background:#cdd3e3"></i></div>
       <span>${r.rescued}/${r.contacted} saved</span></div>`).join('') : '');
+}
+
+// Kill switch button (incident playbook step "contain").
+let writesPaused = false;
+function setKill(paused) {
+  writesPaused = paused;
+  const b = $('#btnKill');
+  b.textContent = paused ? '▶ Resume write-backs' : '⏸ Pause write-backs';
+  b.classList.toggle('alert', paused);
+  document.body.classList.toggle('writes-paused', paused);
 }
 
 // ---------- list ----------
@@ -161,6 +172,8 @@ function renderDetail(d, { keepScroll = false } = {}) {
   $('[data-a=takeover]', root).hidden = d.mode === 'human';
   $('[data-a=release]', root).hidden = d.mode !== 'human';
   $('[data-f=paused]', root).hidden = d.mode !== 'human';
+  $('[data-a=writeHeld]', root).hidden = !d.outcome?.held;
+  $('[data-a=correct]', root).hidden = !(d.outcome?.written && ['reschedule', 'address', 'prepaid'].includes(d.outcome.type));
   $('[data-f=composer] input', root).placeholder = d.mode === 'human' ? 'Reply to the customer as Dellivery team…' : 'Reply as ops (this pauses the bot)…';
   const chat = $('[data-f=chat]', root);
   const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
@@ -197,6 +210,21 @@ function bindDetail(root) {
       switch (btn.dataset.a) {
         case 'takeover': await api(`/conversations/${id}/takeover`, { method: 'POST', body: { by: 'ops' } }); toast('You are handling this chat'); break;
         case 'release': await api(`/conversations/${id}/release`, { method: 'POST' }); toast('Agent is handling this chat again'); break;
+        case 'writeHeld': {
+          const { type, date, slot, line1, landmark, pincode } = lastDetail.outcome;
+          await api(`/conversations/${id}/resolve`, { method: 'POST', body: { type, date, slot, line1, landmark, pincode } });
+          toast('Held outcome written to the TMS');
+          break;
+        }
+        case 'correct': {
+          const o = lastDetail.outcome;
+          const date = prompt('Correct delivery date (YYYY-MM-DD):', o.date);
+          if (!date) break;
+          const slot = (prompt('Slot: MORNING, AFTERNOON, EVENING or ANY', o.slot) || 'ANY').toUpperCase();
+          await api(`/conversations/${id}/resolve`, { method: 'POST', body: { type: 'reschedule', date, slot, correction: true } });
+          toast('Corrected: new re-attempt written with a new idempotency key');
+          break;
+        }
         case 'reminder': await api(`/conversations/${id}/reminder`, { method: 'POST' }); toast('Reminder sent'); break;
         case 'close': if (confirm('Close this conversation?')) await api(`/conversations/${id}/close`, { method: 'POST' }); break;
         case 'voice': {
@@ -252,6 +280,13 @@ $('#list').addEventListener('click', (e) => {
 for (const id of ['#fQ', '#fStatus', '#fReason', '#fLang', '#fBrand']) $(id).addEventListener('input', loadList);
 $('#btnPoll').onclick = async () => { const r = await api('/ingest/poll', { method: 'POST' }); toast(`Polled TMS: ${r.added} new of ${r.seen} events`); loadMetrics(); };
 $('#btnStart').onclick = async () => { const r = await api('/ingest/start', { method: 'POST', body: { count: 5 } }); toast(`Started ${r.started.length} conversations`); loadList(); loadMetrics(); };
+$('#btnKill').onclick = async () => {
+  const next = !writesPaused;
+  if (next && !confirm('Pause all bot write-backs? Confirmed outcomes will wait for ops review.')) return;
+  const r = await api('/kill-switch', { method: 'POST', body: { brand: '*', paused: next } });
+  setKill(r.paused);
+  toast(r.paused ? 'Write-backs paused: outcomes are held for review' : 'Write-backs resumed');
+};
 $('#btnTick').onclick = async () => { await api('/scheduler/tick', { method: 'POST' }); toast('Follow-ups checked'); loadList(); refreshDetail(); };
 
 loadConfig().catch(console.error);

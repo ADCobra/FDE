@@ -231,6 +231,13 @@ const T = {
     ta: 'சரி, எங்கள் குழுவில் ஒருவரிடம் இணைக்கிறேன். அவர்கள் விரைவில் இங்கே பதில் அளிப்பார்கள்.',
     tanglish: 'Seri, engal team-la oruthar kitta connect panren. Avanga seekiram inga reply pannuvaanga.',
   },
+  held_for_review: {
+    en: "Thanks, noted. Our team will check it and confirm here shortly.",
+    hinglish: 'Dhanyavaad, note kar liya. Humari team check karke yahin jaldi confirm karegi.',
+    hi: 'धन्यवाद, नोट कर लिया। हमारी टीम जाँच करके जल्द ही यहीं पुष्टि करेगी।',
+    ta: 'நன்றி, குறித்துக்கொண்டோம். எங்கள் குழு சரிபார்த்து விரைவில் இங்கே உறுதிப்படுத்தும்.',
+    tanglish: 'Nandri, note pannitom. Engal team check panni seekiram inga confirm pannuvaanga.',
+  },
   ops_joined: {
     en: 'A Dellivery team member has joined this chat.',
     hinglish: 'Dellivery team ke ek member is chat mein jud gaye hain.',

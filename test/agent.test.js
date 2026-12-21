@@ -156,3 +156,45 @@ test('eval hooks are off without the env flag', async () => {
   config.evalHooksEnabled = true;
   assert.equal(r.status, 404);
 });
+
+test('kill switch holds the bot write; ops writes it; a correction gets a new key and a second re-attempt', async () => {
+  const awb = awbWithReason('CUSTOMER_UNAVAILABLE', 200, 5);
+  const { body } = await start(awb);
+  const id = body.conversation_id;
+  await post('/api/ops/kill-switch', { brand: '*', paused: true });
+  try {
+    await say(id, 'tomorrow evening');
+    const held = await say(id, 'yes');
+    assert.match(held, /team will check/i);
+    assert.equal(shipment(awb).reattempts.length, 0, 'nothing written while paused');
+    const c = db.getConversation(id);
+    assert.equal(c.status, 'needs_human');
+    assert.equal(c.outcome.held, true);
+    // Ops writes the held outcome (ops writes go through the kill switch).
+    await post(`/api/ops/conversations/${id}/resolve`, { type: 'reschedule', date: c.outcome.date, slot: 'EVENING' });
+    assert.equal(shipment(awb).reattempts.length, 1);
+    const firstKey = db.listWrites(awb)[0].idempotency_key;
+    // Wrong slot! Ops corrects it: must NOT be deduplicated.
+    await post(`/api/ops/conversations/${id}/resolve`, { type: 'reschedule', date: c.outcome.date, slot: 'MORNING', correction: true });
+    assert.equal(shipment(awb).reattempts.length, 2);
+    assert.equal(shipment(awb).reattempts.at(-1).slot, 'MORNING');
+    const keys = db.listWrites(awb).map((w) => w.idempotency_key);
+    assert.equal(new Set(keys).size, 2);
+    assert.ok(keys.includes(firstKey));
+  } finally {
+    await post('/api/ops/kill-switch', { brand: '*', paused: false });
+  }
+});
+
+test('human takeover pauses the bot and tells the customer', async () => {
+  const awb = awbWithReason('CUSTOMER_UNAVAILABLE', 200, 6);
+  const { body } = await start(awb);
+  const id = body.conversation_id;
+  await post(`/api/ops/conversations/${id}/takeover`, { by: 'test' });
+  const msgs = db.getMessages(id);
+  assert.equal(msgs.at(-1).sender, 'system');
+  const reply = await say(id, 'tomorrow evening');
+  assert.equal(reply, '', 'bot stays silent while a human handles the chat');
+  await post(`/api/ops/conversations/${id}/release`, {});
+  assert.match(await say(id, 'tomorrow evening'), /confirm/i);
+});

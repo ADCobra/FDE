@@ -19,8 +19,11 @@ import { log } from '../util/log.js';
  * So one NDR attempt can get at most one re-attempt booking, however many times
  * the customer says "yes" or the request is retried.
  */
-export function makeIdempotencyKey({ tmsKeyHash, awb, action, ndrAttempt = 1 }) {
-  const h = crypto.createHash('sha256').update(`${tmsKeyHash}|${awb}|${action}|${ndrAttempt}`).digest('hex').slice(0, 24);
+// revision > 0 is an ops correction of an outcome that was already written
+// (e.g. a wrong reschedule): it must get a NEW key, or it would be deduplicated.
+export function makeIdempotencyKey({ tmsKeyHash, awb, action, ndrAttempt = 1, revision = 0 }) {
+  const base = `${tmsKeyHash}|${awb}|${action}|${ndrAttempt}${revision ? `|rev${revision}` : ''}`;
+  const h = crypto.createHash('sha256').update(base).digest('hex').slice(0, 24);
   return `ndr-${action}-${h}`;
 }
 

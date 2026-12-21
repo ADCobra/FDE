@@ -37,6 +37,7 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     return tmsClientFor(apiKey, { baseUrl: config.tms.baseUrl, maxRetries: config.tms.maxRetries, timeoutMs: config.tms.timeoutMs, ...tmsOptions });
   };
   const today = () => istDate(now());
+  const writesPaused = (brand) => db.getKv('writes_paused:*') === 'true' || db.getKv(`writes_paused:${brand}`) === 'true';
 
   // ---------- message helpers ----------
   function namesOf(conv) {
@@ -243,12 +244,19 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
   /** Writes the confirmed outcome to the TMS. Returns the reply templates to send. */
   async function execute(conv, { source = 'chat' } = {}) {
     const d = conv.draft;
-    db.addTimeline(conv.awb, conv.id, 'outcome_confirmed', { type: d.type, source });
+    db.addTimeline(conv.awb, conv.id, 'outcome_confirmed', { type: d.type, source, revision: d.revision || 0 });
+    // Kill switch (incident playbook): while write-backs are paused for this brand,
+    // the bot's outcomes are held for an ops person to check. Ops writes still go through.
+    if (source !== 'ops' && writesPaused(conv.brand)) {
+      db.updateConversation(conv.id, { status: 'needs_human', mode: 'human', outcome: { ...d, written: false, held: true } });
+      db.addTimeline(conv.awb, conv.id, 'write_held_kill_switch', { type: d.type, note: 'write-backs paused; outcome waits for ops' });
+      return [{ key: 'held_for_review', vars: {} }];
+    }
     const tms = tmsForConv(conv);
     const writes = [];
     try {
       for (const [action, payload] of writePlan(conv)) {
-        const key = makeIdempotencyKey({ tmsKeyHash: conv.tms_key_hash, awb: conv.awb, action, ndrAttempt: conv.ndr_attempt });
+        const key = makeIdempotencyKey({ tmsKeyHash: conv.tms_key_hash, awb: conv.awb, action, ndrAttempt: conv.ndr_attempt, revision: d.revision || 0 });
         const r = await idempotentWrite({ tms, db, awb: conv.awb, action, payload, key, conversationId: conv.id });
         writes.push({ action, payload, key, ...r });
       }
@@ -326,7 +334,16 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     db.addTimeline(conv.awb, convId, 'closed_by_ops', { note });
   }
   /** Ops can confirm an outcome on the customer's behalf (e.g. after a phone call). */
-  async function opsResolve(convId, draft) {
+  /**
+   * Ops writes an outcome themselves: a held one, one agreed on a phone call, or a
+   * correction of a wrong one (correction: true gives it a new idempotency key).
+   */
+  async function opsResolve(convId, { correction = false, ...draft } = {}) {
+    const before = db.getConversation(convId);
+    if (correction) {
+      draft.revision = (before.outcome?.revision || 0) + 1;
+      db.addTimeline(before.awb, convId, 'outcome_correction', { previous: before.outcome ? { type: before.outcome.type, date: before.outcome.date, slot: before.outcome.slot } : null, revision: draft.revision });
+    }
     db.updateConversation(convId, { draft });
     const conv = db.getConversation(convId);
     const replies = await execute(conv, { source: 'ops' });

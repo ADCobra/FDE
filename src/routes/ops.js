@@ -96,6 +96,13 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
     req.on('close', () => { clearInterval(ping); db.events.off('change', onChange); });
   });
 
+  // Kill switch: pause the bot's TMS write-backs for one brand or all ('*').
+  r.post('/kill-switch', (req, res) => {
+    const brand = String(req.body?.brand || '*');
+    db.setKv(`writes_paused:${brand}`, req.body?.paused ? 'true' : 'false');
+    res.json({ brand, paused: Boolean(req.body?.paused) });
+  });
+
   r.get('/timeline/:awb', (req, res) => res.json(db.getTimeline(req.params.awb)));
   r.get('/metrics', (req, res) => res.json(computeMetrics(db)));
   r.get('/brands', (req, res) => res.json(listBrands()));
@@ -118,6 +125,7 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
   r.get('/config', (req, res) => res.json({
     tms_base_url: config.tms.baseUrl, eval_hooks: config.evalHooksEnabled, llm: llmEnabled(), llm_model: llmModelName(),
     voice: Boolean(config.twilio.accountSid), follow_up: config.followUp,
+    writes_paused: db.getKv('writes_paused:*') === 'true',
   }));
 
   return r;

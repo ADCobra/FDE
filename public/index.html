@@ -14,6 +14,7 @@
       <button id="btnPoll" class="ghost" title="Pull new NDR events from the TMS">⟳ Poll TMS</button>
       <button id="btnStart" title="Start conversations for queued NDRs">▶ Start next 5 NDRs</button>
       <button id="btnTick" class="ghost" title="Run reminders / voice calls now">⏱ Run follow-ups</button>
+      <button id="btnKill" class="ghost danger" title="Kill switch: hold every bot outcome for ops review instead of writing it to the TMS">⏸ Pause write-backs</button>
     </div>
   </header>
 
@@ -54,6 +55,8 @@
         <button data-a="release" class="ghost">🤖 Return to agent</button>
         <button data-a="reminder" class="ghost">🔔 Reminder</button>
         <button data-a="voice" class="ghost">📞 Voice call</button>
+        <button data-a="writeHeld" hidden>✔ Write held outcome</button>
+        <button data-a="correct" class="ghost" hidden title="Fix a wrong reschedule: writes a new re-attempt with a new idempotency key">✎ Correct reschedule</button>
         <button data-a="close" class="ghost danger">✕ Close</button>
       </div>
     </div>
