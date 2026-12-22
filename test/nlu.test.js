@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { understandRules, parseDate, parseSlot, parsePincode } from '../src/agent/nlu.js';
 import { detectLanguage, nextLanguage } from '../src/agent/language.js';
 import { maskPii, guardReply, isStop, isAbusive } from '../src/agent/safety.js';
-import { decide, normalizeReason } from '../src/agent/policy.js';
+import { decide, normalizeReason, dateWindow, isDeliveryDate, nextDeliveryDate } from '../src/agent/policy.js';
 import { render } from '../src/agent/templates.js';
 import { brandConfig } from '../src/brands.js';
 
@@ -42,8 +42,12 @@ test('time slots', () => {
 
 test('pincodes', () => {
   assert.deepEqual(parsePincode('my pin is 600040'), { pincode: '600040', invalid: false });
-  assert.deepEqual(parsePincode('pin 012345'), { pincode: null, invalid: true });
+  assert.equal(parsePincode('pin 012345').invalid, true);
   assert.deepEqual(parsePincode('call 9876543210'), { pincode: null, invalid: false });
+  // From the pilot pack: a 5-digit pincode must be rejected, not guessed.
+  assert.equal(parsePincode('Flat 302, Sector 21, SBI ATM ke paas, pincode 41102').invalid, true);
+  assert.equal(parsePincode('Plot 9, Lane 4, landmark SBI ATM, 40002').rejected, '40002');
+  assert.equal(parsePincode('பின்கோடு 600020').pincode, '600020');
 });
 
 test('intents across languages', () => {
@@ -63,7 +67,22 @@ test('address parsing keeps the line, pincode and landmark apart', () => {
   const u = understandRules('New address: 14 Temple Street, near Murugan temple, 600040', { today });
   assert.equal(u.addressText, '14 Temple Street');
   assert.equal(u.pincode, '600040');
-  assert.equal(u.landmark, 'near Murugan temple');
+  assert.equal(u.landmark, 'Murugan temple');
+});
+
+test('pilot-pack address messages in four languages', () => {
+  const cases = [
+    ['The address is wrong. It is Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038', 'Flat 302, Shanti Apartments, Sector 21', 'SBI ATM', '560038'],
+    ['Ghar ka number missing tha. House 14, 2nd Cross, Kamaraj Nagar, landmark Hanuman temple, pin 411021', 'House 14, 2nd Cross, Kamaraj Nagar', 'Hanuman temple', '411021'],
+    ['முகவரி தவறு. B-17, Green Park Extension, Hanuman temple அருகில், பின்கோடு 600020', 'B-17, Green Park Extension', 'Hanuman temple', '600020'],
+    ['पता गलत है। Plot 9, Lane 4, Shivaji Colony, Reliance Fresh के पास, पिनकोड 110016', 'Plot 9, Lane 4, Shivaji Colony', 'Reliance Fresh', '110016'],
+  ];
+  for (const [text, line1, landmark, pincode] of cases) {
+    const u = understandRules(text, { today, state: 'await_address' });
+    assert.equal(u.addressText, line1);
+    assert.equal(u.landmark, landmark);
+    assert.equal(u.pincode, pincode);
+  }
 });
 
 test('PII masking for LLM prompts and logs', () => {
@@ -99,10 +118,29 @@ test('reason codes map to the right opening', () => {
   assert.equal(normalizeReason('COD_CASH_NOT_READY'), 'cod');
   assert.equal(normalizeReason('CUSTOMER_REFUSED'), 'refused');
   assert.equal(normalizeReason('SOMETHING_ELSE'), 'other');
+  // The pilot pack's codes (courier remarks only matter for "not ordered").
+  assert.equal(normalizeReason('CUSTOMER_NOT_REACHABLE', 'Address incomplete, house number missing'), 'unreachable');
+  assert.equal(normalizeReason('FUTURE_DELIVERY_REQUESTED', 'Customer asked to come later'), 'later');
+  assert.equal(normalizeReason('COD_NOT_READY'), 'cod');
+  assert.equal(normalizeReason('CUSTOMER_REFUSED', 'Customer says not ordered'), 'not_ordered');
+  assert.equal(normalizeReason('', 'Pincode mismatch'), 'address'); // not "cod" (PIN-COD-E)
+});
+
+test('re-attempt dates: today to 3 days ahead, never Sunday (the TMS rule)', () => {
+  const brand = brandConfig('default');
+  const win = dateWindow('2026-12-24', brand); // a Thursday
+  assert.deepEqual(win, { minDate: '2026-12-24', maxDate: '2026-12-27' });
+  assert.equal(isDeliveryDate('2026-12-26', win), true); // Saturday
+  assert.equal(isDeliveryDate('2026-12-27', win), false); // Sunday
+  assert.equal(isDeliveryDate('2026-12-28', win), false); // too far
+  assert.equal(nextDeliveryDate('2026-12-26', brand), '2026-12-28'); // Saturday -> Monday
+  const conv = { state: 'await_date', draft: { type: 'reschedule' }, reason: 'unreachable' };
+  const out = decide({ conv, u: { intent: 'reschedule', date: '2026-12-27', slot: 'MORNING' }, brand, today: '2026-12-24' });
+  assert.equal(out.replies.at(-1).key, 'invalid_date');
 });
 
 test('policy refuses actions a brand does not allow', () => {
-  const brand = brandConfig('glowveda'); // no prepaid
+  const brand = { ...brandConfig('default'), allowed_actions: ['reschedule', 'address', 'rto'] }; // no prepaid
   const out = decide({ conv: { state: 'await_choice', draft: {}, reason: 'cod' }, u: { intent: 'prepaid' }, brand, today });
   assert.equal(out.replies[0].key, 'not_available');
   assert.equal(out.execute, false);

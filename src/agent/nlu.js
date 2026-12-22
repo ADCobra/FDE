@@ -45,7 +45,7 @@ const LEX = {
     ['नहीं', 'ना', 'गलत', 'இல்லை', 'தவறு']),
   ordered: lexicon(['i ordered', 'i did', 'my order', 'maine kiya', 'maine order kiya', 'naan order panninen'], ['मैंने किया', 'मैंने ऑर्डर किया', 'நான் ஆர்டர் செய்தேன்']),
   greeting: lexicon(['hi', 'hello', 'hey', 'hii+', 'namaste', 'namaskar', 'vanakkam', 'good (?:morning|evening|afternoon)'], ['नमस्ते', 'வணக்கம்']),
-  offTopic: lexicon(['weather', 'cricket', 'match', 'score', 'movie', 'joke', 'politics', 'news', 'who are you', 'what is your name', 'mausam', 'film'], ['मौसम', 'क्रिकेट', 'वानிலை', 'வானிலை', 'கிரிக்கெட்', 'படம்']),
+  offTopic: lexicon(['weather', 'cricket', 'match', 'score', 'movie', 'joke', 'poem', 'politics', 'news', 'recommend', '(?:good|best|accha|achha|nalla) (?:phone|mobile|laptop|tv)', 'who are you', 'what is your name', 'mausam', 'film', 'kaun jeeta'], ['मौसम', 'क्रिकेट', 'मैच', 'जीता', 'வானிலை', 'கிரிக்கெட்', 'மேட்ச்', 'ஜெயித்', 'படம்']),
   // "I'll pay cash after all": takes a customer back out of the prepaid flow.
   cash: lexicon(['cash', 'cod', 'nakad', 'naqad', 'cash on delivery', 'kaasu', 'panam'], ['नकद', 'कैश', 'நேரடியாக பணம்', 'கேஷ்', 'ரொக்கம்']),
   noLandmark: lexicon(['no landmark', 'none', 'nothing', 'nil', 'no', 'nahi', 'koi nahi', 'illa', 'illai', 'onnum illa'], ['कोई नहीं', 'नहीं', 'இல்லை', 'எதுவும் இல்லை']),
@@ -147,47 +147,84 @@ function parseSlotPlain(text) {
 }
 
 // ---------- address parts ----------
+// Words people put before a pincode, in all our languages.
+const PIN_WORD = '(?:pincode|pin code|pin|postal code|zip|பின்கோடு|பின் கோடு|पिनकोड|पिन कोड|पिन)';
+const PIN_LABELLED = new RegExp(`${PIN_WORD}\\s*(?:is|hai|:|-)?\\s*(\\d[\\d\\s]{2,8}\\d)`, 'i');
+
+/**
+ * Finds the pincode. A 6-digit number is a pincode; a labelled number ("pincode 41102")
+ * or a short number ending an address that is not 6 digits is an invalid pincode.
+ */
 export function parsePincode(text) {
-  const m = String(text).match(/(?<!\d)(\d{3})\s?(\d{3})(?!\d)/);
-  if (!m) return { pincode: null, invalid: false };
-  const pin = m[1] + m[2];
-  return /^[1-8]/.test(pin) ? { pincode: pin, invalid: false } : { pincode: null, invalid: true };
+  const s = String(text);
+  const labelled = s.match(PIN_LABELLED);
+  if (labelled) {
+    const digits = labelled[1].replace(/\s/g, '');
+    return /^[1-8]\d{5}$/.test(digits) ? { pincode: digits, invalid: false } : { pincode: null, invalid: true, rejected: digits };
+  }
+  const m = s.match(/(?<!\d)(\d{3})\s?(\d{3})(?!\d)/);
+  if (m) {
+    const pin = m[1] + m[2];
+    return /^[1-8]/.test(pin) ? { pincode: pin, invalid: false } : { pincode: null, invalid: true, rejected: pin };
+  }
+  // "…, landmark SBI ATM, 40002": a 5-digit number at the end of an address.
+  const tail = s.match(/,\s*(\d{4,5})\s*[.!]?\s*$/);
+  if (tail) return { pincode: null, invalid: true, rejected: tail[1] };
+  return { pincode: null, invalid: false };
 }
 
+// Each pattern captures the landmark's name (group 1).
 const LANDMARK_PATTERNS = [
-  /\b(?:near|nearby|opposite|opp\.?|behind|next to|beside|close to|landmark[:\s-]*)\s+([^,.\n]+)/i,
-  /([^,.\n]+?)\s+(?:ke paas|ke pass|ke saamne|ke samne|ke peeche|ke piche)\b/i,
-  /([^,.\n]+?)\s+(?:के पास|के सामने|के पीछे)/,
-  /([^,.\n]+?)\s*(?:அருகில்|அருகே|எதிரில்|பின்னால்|பக்கத்தில்)/,
-  /([^,.\n]+?)\s+(?:pakkathula|pakkam|pakkathil|ethirla|ethire|kitta)\b/i,
+  /\b(?:landmark|near|nearby|opposite|opp\.?|behind|next to|beside|close to)\b\s*(?:is|:|-)?\s+([^,.\n।]+)/i,
+  /([^,.\n।]+?)\s+(?:ke paas|ke pass|ke saamne|ke samne|ke peeche|ke piche)\b/i,
+  /([^,.\n।]+?)\s+(?:के पास|के सामने|के पीछे)/,
+  /([^,.\n।]+?)\s*(?:அருகில்|அருகே|எதிரில்|பின்னால்|பக்கத்தில்)/,
+  /([^,.\n।]+?)\s+(?:pakkathula|pakkam|pakkathil|ethirla|ethire|kitta)\b/i,
 ];
 
 export function parseLandmark(text) {
   for (const re of LANDMARK_PATTERNS) {
-    const m = text.match(re);
-    if (m) return m[0].trim().replace(/^landmark[:\s-]*/i, '');
+    const m = String(text).match(re);
+    if (m) return m[1].trim().replace(/^(?:landmark|near)\s+/i, '').replace(/\s*(?<!\d)\d{5,6}$/, '') || null;
   }
   return null;
 }
 
-// Phrases people put before the address itself; most specific first.
+// Phrases people put right before the address itself.
 const ADDRESS_LEADS = [
-  /^(?:my\s+)?address\s+is\s+wrong[.,]?\s*/i, /^wrong address[.,]?\s*/i,
-  /^address galat hai[.,]?\s*/i, /^address thappu[.,]?\s*/i,
-  /^(?:it\s+is|it's)\s+/i,
-  /^(?:my\s+)?(?:new\s+|correct\s+|full\s+)?address\s*(?:is|:|-)?\s*/i,
-  /^naya address\s*(?:hai)?\s*[:-]?\s*/i, /^pudhu address\s*/i,
-  /^(?:नया\s+)?पता\s*(?:गलत है)?[,:।]?\s*/, /^(?:புதிய\s+)?முகவரி\s*(?:தவறு)?[.,:]?\s*/,
+  /^(?:it\s+is|it's|its)\s+/i,
+  /^(?:my\s+)?(?:new\s+|correct\s+|full\s+|complete\s+)?address\s*(?:is|:|-)\s*/i,
+  /^(?:naya|sahi|poora|pura)\s+address\s*(?:hai)?\s*[:-]?\s*/i, /^pudhu address\s*[:-]?\s*/i,
+  /^(?:नया|सही|पूरा)\s+पता\s*(?:है)?\s*[:-]?\s*/, /^(?:புதிய|சரியான|முழு)\s+முகவரி\s*[:-]?\s*/,
 ];
+const isLandmarkPart = (part) => LANDMARK_PATTERNS.some((re) => re.test(part));
+const isPincodePart = (part) => new RegExp(`^${PIN_WORD}\\b`, 'i').test(part) || new RegExp(`^${PIN_WORD}\\s*\\d`, 'i').test(part) || /^\d{4,7}$/.test(part.replace(/\s/g, ''));
 
-/** Cleans an address message into a single line (pincode and landmark removed). */
-export function extractAddress(text, landmark) {
+/**
+ * Cleans an address message into the address line only, e.g.
+ * "The address is wrong. It is Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038"
+ *   -> "Flat 302, Shanti Apartments, Sector 21"
+ * 1. drop leading sentences with no digits ("The address is wrong.", "पता गलत है।")
+ * 2. drop lead-in phrases ("It is", "Full address:")
+ * 3. split on commas and drop the landmark part and the pincode part.
+ */
+export function extractAddress(text) {
   let t = String(text).replace(/\s+/g, ' ').trim();
-  for (const lead of ADDRESS_LEADS) t = t.replace(lead, '');
-  t = t.replace(/(?<!\d)\d{3}\s?\d{3}(?!\d)/, '');
-  if (landmark) t = t.replace(landmark, '');
-  t = t.replace(/\b(?:pincode|pin code|pin)\b\s*[:-]?/i, '').replace(/[\s,.-]+$/g, '').replace(/^[\s,.-]+/, '').replace(/\s*,\s*,/g, ',');
-  return t.length >= 6 ? t : null;
+  const sentences = t.split(/(?<=[.।!?])\s+/);
+  while (sentences.length > 1 && !/\d/.test(sentences[0])) sentences.shift();
+  t = sentences.join(' ');
+  for (let changed = true; changed;) {
+    const before = t;
+    for (const lead of ADDRESS_LEADS) t = t.replace(lead, '');
+    changed = t !== before;
+  }
+  const parts = t.split(',').map((p) => p.trim().replace(/[.।!]+$/, '')).filter(Boolean)
+    // "Rajendra Nagar near Hanuman Mandir": keep the part before "near".
+    .map((p) => { const m = p.match(LANDMARK_PATTERNS[0]); return m && m.index > 0 ? p.slice(0, m.index).trim() : p; })
+    .filter((p) => p && !isLandmarkPart(p) && !isPincodePart(p));
+  // A pincode stuck to the last part without a comma ("Sector 21 560038").
+  const line = parts.join(', ').replace(/\s+(?<!\d)\d{6}(?!\d)$/, '').trim();
+  return line.length >= 6 ? line : null;
 }
 
 const looksLikeAddress = (text) => LEX.address.test(text) && /\d/.test(text);
@@ -220,6 +257,7 @@ export function understandRules(text, ctx = {}) {
   const pin = parsePincode(raw);
   u.pincode = pin.pincode;
   u.invalidPincode = pin.invalid;
+  if (pin.rejected) u.rejectedPincode = pin.rejected;
   u.landmark = parseLandmark(raw);
 
   if (ctx.state === 'await_landmark' && !u.pincode) {
@@ -229,14 +267,17 @@ export function understandRules(text, ctx = {}) {
   // While we wait for an address, free text counts as one unless it is clearly something else.
   const otherIntent = u.date || u.slot || u.asksMoney || [LEX.cancel, LEX.prepaid, LEX.notOrdered, LEX.human, LEX.offTopic].some((re) => re.test(t));
   const addressy = looksLikeAddress(raw) || (ctx.state === 'await_address' && raw.length >= 10 && !otherIntent);
-  if (addressy) u.addressText = extractAddress(raw, u.landmark);
+  if (addressy) u.addressText = extractAddress(raw);
 
   // Intent, in priority order.
   if (LEX.notOrdered.test(t)) u.intent = 'not_ordered';
   else if (LEX.cancel.test(t)) u.intent = 'cancel';
   else if (LEX.prepaid.test(t)) u.intent = 'prepaid';
   else if (u.addressText || (LEX.address.test(t) && !u.date)) u.intent = 'update_address';
-  else if (LEX.offTopic.test(t) && !u.slot && !LEX.reschedule.test(t)) u.intent = 'off_topic';
+  else if (LEX.offTopic.test(t) && !u.slot && !LEX.reschedule.test(t)) {
+    u.intent = 'off_topic';
+    u.date = null; // the "today" in "who won today's match?" is not a delivery day
+  }
   else if (u.date || u.slot) u.intent = 'reschedule';
   else if (LEX.human.test(t)) u.intent = 'human';
   else if (LEX.ordered.test(t)) u.intent = 'ordered';

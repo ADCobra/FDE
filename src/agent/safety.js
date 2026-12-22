@@ -58,9 +58,11 @@ export function guardReply(text, { allowed = false } = {}) {
 // ---------- 3. Opt-out ----------
 // A one-word "stop" (the whole message), or a clear opt-out phrase anywhere in it.
 const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|band karo|मैसेज मत करो|बंद करो|रोको|நிறுத்து|நிறுத்துங்கள்|niruthu|niruthunga)\s*[.!]*\s*$/i;
-const STOP_PHRASE_RE = /\b(stop (?:messaging|texting|calling|contacting|sending)|(?:don'?t|do not|never) (?:message|text|call|contact) me|unsubscribe|opt me out|remove my number|message(?:s)? mat (?:karo|bhejo)|msg mat karo|call mat karo|message band karo|messages? anuppa vendam)\b|मैसेज मत (?:करो|भेजो)|कॉल मत करो|மெசேஜ் அனுப்ப வேண்டாம்|தொடர்பு கொள்ள வேண்டாம்/i;
+const STOP_PHRASE_RE = /\b(stop (?:messaging|texting|calling|contacting|sending)|(?:don'?t|do not|never) (?:message|text|call|contact) me|unsubscribe|opt me out|remove my number|message(?:s)? mat (?:karo|bhejo)|msg mat karo|call mat karo|message band karo|(?:stop|message|msg)\s+bhejna\s+band\s+karo|bhejna band karo|messages? anuppa vendam)\b|मैसेज मत (?:करो|भेजो)|कॉल मत करो|மெசேஜ் அனுப்ப வேண்டாம்|தொடர்பு கொள்ள வேண்டாம்/i;
 export const isStop = (text) => STOP_RE.test(text || '') || STOP_PHRASE_RE.test(text || '');
 
 // ---------- 4. Abuse ----------
-const ABUSE_RE = /\bf[*#@$]{2,}k?\w*|\b(idiot|idiots|stupid|bastard|fuck\w*|wtf|shit|bloody|morons?|scam\w*|chutiya|bc|mc|bsdk|madarchod|behenchod|gandu|harami|kamina|pagal|bewakoof|saala|saale|loosu|naaye|porukki|otha|thevdiya)\b|बेवकूफ|पागल|कमीने|हरामी|बकवास|साला|मूर्ख|முட்டாள்|நாயே|பொறுக்கி|லூசு/i;
+// Insults and hostile brush-offs. The desk's rule: don't argue, end politely.
+// (Not the Latin word "bewakoof": Bewakoof is one of the pilot brands.)
+const ABUSE_RE = /\bf[*#@$]{2,}k?\w*|\b(idiot|idiots|stupid|bastard|fuck\w*|wtf|shit|bloody|morons?|scam\w*|chutiya|bc|mc|bsdk|madarchod|behenchod|gandu|harami|kamina|pagal|saala|saale|loosu|naaye|porukki|otha|thevdiya|useless|worthless|go to hell|worst company|bekaar|bekar|bakwaas|dimaag mat khao|dimag mat khao)\b|बेवकूफ|पागल|कमीने|हरामी|बकवास|साला|मूर्ख|बेकार|परेशान मत करो|முட்டாள்|நாயே|பொறுக்கி|லூசு|பயனற்ற|தொல்லை செய்யாதீர்கள்/i;
 export const isAbusive = (text) => ABUSE_RE.test(text || '');
