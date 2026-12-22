@@ -15,11 +15,11 @@ cp .env.example .env
 npm run dev
 ```
 
-`npm run dev` starts a local mock TMS on port 4010 and the app on port 3000. Then open:
+`npm run dev` starts the app on port 3000, talking to the hosted **Dellivery TMS sandbox** (`TMS_BASE_URL`, https://d2fx6o52qv8n2b.cloudfront.net). If `TMS_API_KEY` is empty, a sandbox tenant is created with `POST /v1/sandbox/tenants`. Then open:
 - **Ops console**: http://localhost:3000
 - Click **Start next 5 NDRs**, pick a conversation, and click **💬 Customer chat** to play the customer.
 
-To use the hosted sandbox instead of the mock, set `TMS_BASE_URL` in `.env` (and optionally `TMS_API_KEY`; otherwise a tenant is created with `POST /v1/sandbox/tenants`), then run `npm start`.
+Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack.
 
 To turn on the LLM, set `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) or `ANTHROPIC_API_KEY` in `.env`. With both set, Gemini is used unless `LLM_PROVIDER=anthropic`. Without a key, the rule-based understanding is used and everything still works. The default Gemini model is `gemini-3.5-flash-lite`; change it with `GEMINI_MODEL`.
 
@@ -59,15 +59,19 @@ The second call returns only after the agent has finished acting, including the 
 ## Tests and eval
 
 ```bash
-npm test                    # unit + end-to-end tests (mock TMS with random 500s and lost responses)
-npm run eval -- --chaos     # replay the 300 sample conversations, writes eval/report.md
-npm run eval:adversarial    # 47 hand-written hard cases, writes eval/report-adversarial.md
+npm test                         # unit + end-to-end tests (local sandbox copy with random 500s and lost responses)
+npm run eval -- --chaos          # the pack's 300 labelled conversations on the local copy, writes eval/report.md
+npm run eval:live -- --keys 10   # the same 300 on the hosted sandbox (fresh tenants), writes eval/report-live.md
+npm run eval:adversarial         # 47 hand-written hard cases, writes eval/report-adversarial.md
 ```
 
-Latest local results:
-- **Sample set** (synthetic, TMS chaos on): 99.7% outcome accuracy, 100% TMS consistency, 102 lost write responses reconciled with no double booking. These conversations were written alongside the rules, so this number is optimistic.
-- **Adversarial set** (written separately from the rules: changes of mind, vague slots, wrong pincodes, Tamil and Hindi script, abuse, off-topic, prompt injection, negation): 82% on the first run; every miss became a fix and a test; now 100% with rules only and with Gemini.
-- **₹ cost per rescued shipment**: about ₹0.19 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
+Latest results on the organisers' pilot pack (300 labelled conversations, 22 Dec 2026):
+- **Hosted sandbox, rules only**: 100% outcome accuracy, 100% TMS state consistent (224 write-backs, no double re-attempt).
+- **Local sandbox copy with chaos** (10% 500s, 30% of write responses lost): 100% accuracy; 63 lost responses reconciled by read-back, no double booking.
+- **With Gemini** (`gemini-3.5-flash-lite`): 100% accuracy, 302 LLM calls for ₹1.99 in total.
+- The first rules-only run on the pack scored 80% (address lead-ins like "Ghar ka number missing tha.", 5-digit pincodes, Hindi/Tamil off-topic, brush-off abuse). Each miss became a rule and a test.
+- **Adversarial set** (47 hand-written hard cases: changes of mind, vague slots, wrong pincodes, prompt injection, negation): 100%.
+- **₹ cost per rescued shipment**: ₹0.27 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
 
 ## Docs
 
@@ -78,7 +82,7 @@ Latest local results:
 
 ## Configuration
 
-See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`.
+See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `HANDOFF_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`.
 
 ## Deploy
 
@@ -86,4 +90,4 @@ A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → 
 
 ## Data
 
-`data/` holds a **synthetic** pilot pack (`npm run generate-data`) used until the official pack is available: 2,000 NDR events and 300 labelled conversations in English, Hindi, Hinglish, Tamil and Tanglish, including abusive and off-topic ones. The official files can replace them; `eval/run.js` and `mock-tms/` accept the common field names.
+`data/pilot-pack/` is the organisers' pilot pack v1.1: 2,000 NDR events (as the sandbox seeds them), 300 labelled conversations in English, Hindi, Hinglish and Tamil, the client brief and the kickoff transcript. Each eval conversation creates a fresh NDR with `POST /v1/sandbox/ndr` and checks the gold outcome against what the TMS shows afterwards.

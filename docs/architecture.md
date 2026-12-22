@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-                ┌──────────────┐  poll /v1/ndr-events (paginated)   ┌─────────────────┐
+                ┌──────────────┐  poll /v1/ndr?status=open (pages) ┌─────────────────┐
                 │   TMS        │ ─────────────────────────────────▶ │ ingest.js       │
                 │ (sandbox or  │ ◀── webhook POST /api/webhooks ─── │ NDR queue (DB)  │
                 │  mock-tms/)  │                                    └────────┬────────┘

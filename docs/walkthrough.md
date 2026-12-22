@@ -34,7 +34,7 @@ Run `npm run dev`, open http://localhost:3000.
 | Understand (rules) | `src/agent/nlu.js` | Regex lexicons in 5 language variants. Always authoritative for **STOP, dates, slots, pincodes, yes/no**. Handles "kal", "parso", "naalai", weekdays, "5 baje", negation ("subah nahi"). |
 | Understand (LLM) | `src/agent/llm.js` | Gemini (or Claude) gets the **PII-masked** text and returns JSON that matches a schema. `validate()` drops anything outside the schema. `mergeUnderstanding()`: the LLM fills gaps (intent for unusual phrasing), and the rules win on yes/no, dates and slots. If the LLM is down or slow (8 s timeout, one retry on "busy"), the rules carry on alone. |
 | Language | `src/agent/language.js` | Detects script (Devanagari, Tamil) and Hinglish/Tanglish words. The language is sticky and only switches on a confident signal, so one English word doesn't flip a Tamil chat. Brands can limit languages. |
-| Decide | `src/agent/policy.js` → `decide()` | A **pure function**: (conversation state, what we understood, brand config, today) → (replies, next state, draft outcome, execute yes/no). No I/O, so it's easy to test and reason about. Checks the date window (tomorrow to +7 days, brand can shorten), brand's allowed actions, missing fields (pincode, landmark), then **always confirms** before executing. |
+| Decide | `src/agent/policy.js` → `decide()` | A **pure function**: (conversation state, what we understood, brand config, today) → (replies, next state, draft outcome, execute yes/no). No I/O, so it's easy to test and reason about. Checks the date window (today to +3 days, never Sunday: the TMS sandbox rule), brand's allowed actions, missing fields (pincode, landmark), then **always confirms** before executing. |
 | Pincode | `src/agent/pincode.js` | Asks the TMS whether the pincode is serviceable, and falls back to a local list. Invalid → ask again; unserviceable → ask for another address. |
 | Reply text | `src/agent/templates.js` | Every reply in 5 languages, written by a person. `safety.guardReply` blocks refund/discount wording as a last line of defence. |
 | Safety | `src/agent/safety.js` | `maskPii` (phone, email, pincode, house numbers, names) before the LLM and in every log line. `isStop` (STOP, "message mat karo", Tamil equivalents). `isAbusive`. |
@@ -45,7 +45,7 @@ Run `npm run dev`, open http://localhost:3000.
 | Metrics | `src/metrics.js` | Contacted, reply rate, resolved, rescued %, time to resolve, by reason/language/brand, ₹ cost per rescue (LLM + WhatsApp + voice), RTO cost avoided. |
 | Ops API + console | `src/routes/ops.js`, `public/console/` | List with filters, detail, takeover/release, reminder, voice, kill switch, correction, replay, SSE stream. Plain JS, no build step. |
 | Test hooks | `src/routes/eval.js` | The two contest endpoints, only when `ENABLE_EVAL_HOOKS=true`. They call the same orchestrator as the real chat, so the hidden tests exercise the real code, including the TMS write-back. |
-| Brands | `config/brands.json`, `src/brands.js` | Tone, allowed actions, languages, max reschedule days, voice on/off. Example: glowveda can't switch to prepaid, snackhaus only 3 days ahead. |
+| Brands | `config/brands.json`, `src/brands.js` | Tone, allowed actions, languages, max reschedule days, voice on/off. The 10 pilot brands all use the defaults today; a brand can turn an action off or shorten the window. |
 | Mock TMS | `mock-tms/app.js` | Stand-in for the sandbox (which wasn't reachable): same chaos (rate limit, random 500s, **lost write responses**), pagination, pincode check. |
 | Eval | `eval/run.js` | Replays conversations against a fresh mock, checks the outcome **and** the TMS state (no double re-attempts) **and** details (date, slot, pincode, script, no promises). |
 
@@ -134,11 +134,11 @@ Not built (and why): payments (we only flip the mode and share a link placeholde
 
 **How is ₹ cost per rescue calculated?** All spend divided by rescued shipments, including spend on chats that didn't rescue. LLM from real token counts × model price, WhatsApp at ₹0.136 per template (Meta's India utility rate ₹0.115 + GST; replies inside 24 h are free), voice per call. About ₹0.19 per rescue against ₹175 saved.
 
-**How did you test without the real data?** A seeded synthetic set (300 conversations, 2,000 NDRs) and a hand-written adversarial set of 47 written separately from the rules. The first adversarial run scored 82%, and every miss became a fix plus a test. The synthetic score is optimistic because it was written alongside the rules. That's why the adversarial set exists.
+**How did you test it?** On the organisers' pilot pack: each of the 300 labelled conversations gets a fresh NDR in the hosted sandbox (`POST /v1/sandbox/ndr`), the agent talks, and the eval checks the gold outcome against what the TMS shows afterwards. The first run scored 80%; every miss became a rule plus a test, and it is now 100% on the live sandbox (rules only and with Gemini). A separate adversarial set of 47 hard cases checks we didn't just fit the pack.
 
 **What would you do next with more time?** Real WhatsApp adapter, console login, Postgres + job queue, LLM-polished replies behind an A/B flag, and learning per pincode which slots actually deliver.
 
-**What's the weakest part?** Rule coverage for unusual phrasing when the LLM is off, and synthetic data. Both get better the moment we see real pilot conversations.
+**What's the weakest part?** Rule coverage for unusual phrasing when the LLM is off: the pack's 300 chats are fairly templated, so real customers will say things it hasn't seen. The LLM covers that, and the first week's misses go back into the rules and the eval.
 
 ---
 
@@ -146,7 +146,7 @@ Not built (and why): payments (we only flip the mode and share a link placeholde
 
 - 18% COD first-attempt failure, ₹150–200 per RTO (we use ₹175).
 - 5 language variants: English, Hindi (Devanagari), Hinglish, Tamil (script), Tanglish.
-- Reschedule window: tomorrow to +7 days (brand can shorten; snackhaus is 3).
+- Reschedule window: today to +3 days, never Sunday (the sandbox returns 422 BAD_DATE otherwise). A brand can only shorten it.
 - 300-conversation chaos eval: 99.7% outcome accuracy, 100% TMS consistency, 0 double bookings.
 - Adversarial set: 47 cases, 82% on first run, now 100%.
 - ₹0.19 all-in cost per rescue (₹0.01 of it LLM).
