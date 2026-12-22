@@ -1,10 +1,12 @@
-// Starts the mock TMS and the app together for local development: `npm run dev`.
-// Set TMS_BASE_URL in .env to use the hosted sandbox instead of the mock.
+// Starts the app for local development: `npm run dev`.
+// By default the app talks to the hosted Dellivery TMS sandbox (TMS_BASE_URL in .env).
+// `npm run dev:mock` also starts the local copy of the sandbox (mock-tms/, seeded
+// from data/pilot-pack/) and points the app at it: handy offline.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 if (fs.existsSync('.env')) process.loadEnvFile('.env');
-const useMock = !process.env.TMS_BASE_URL || process.env.TMS_BASE_URL.includes('localhost:4010');
+const useMock = process.argv.includes('--mock') || !process.env.TMS_BASE_URL || process.env.TMS_BASE_URL.includes('localhost:4010');
 
 const children = [];
 function run(name, args, env = {}) {
@@ -17,9 +19,6 @@ function shutdown() { for (const c of children) c.kill(); process.exit(); }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-if (!fs.existsSync('data/ndr_events.json')) {
-  console.log('Generating synthetic pilot data…');
-  await import('./generate-data.js');
-}
+console.log(useMock ? 'TMS: local mock on http://localhost:4010' : `TMS: ${process.env.TMS_BASE_URL}`);
 if (useMock) run('mock-tms', ['mock-tms/server.js']);
 setTimeout(() => run('app', ['src/server.js'], useMock ? { TMS_BASE_URL: 'http://localhost:4010' } : {}), useMock ? 800 : 0);

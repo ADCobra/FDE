@@ -7,10 +7,11 @@
     "start": "node src/server.js",
     "mock-tms": "node mock-tms/server.js",
     "dev": "node scripts/dev.js",
-    "generate-data": "node scripts/generate-data.js",
+    "dev:mock": "node scripts/dev.js --mock",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "eval": "node eval/run.js",
-    "eval:adversarial": "node eval/run.js --file eval/adversarial.json"
+    "eval:adversarial": "node eval/run.js --file eval/adversarial.json",
+    "eval:live": "node eval/run.js --live"
   },
   "license": "MIT",
   "type": "module",

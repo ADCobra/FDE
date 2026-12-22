@@ -1,16 +1,52 @@
 {
-  "_comment": "Per-brand settings (G2). Missing fields fall back to 'default'. tone: friendly | formal. allowed_actions: reschedule, address, prepaid, rto. languages: en, hi, hinglish, ta, tanglish.",
+  "_comment": "Per-brand rules (G2). Keys are the brand names the TMS sends. Every pilot brand starts on the defaults; change tone, allowed_actions, languages, max_reschedule_days (TMS allows at most 3) or voice_call per brand. Unknown brands use 'default'.",
   "default": {
     "display_name": "Dellivery",
     "tone": "friendly",
-    "allowed_actions": ["reschedule", "address", "prepaid", "rto"],
-    "languages": ["en", "hi", "hinglish", "ta", "tanglish"],
-    "max_reschedule_days": 7,
+    "allowed_actions": [
+      "reschedule",
+      "address",
+      "prepaid",
+      "rto"
+    ],
+    "languages": [
+      "en",
+      "hi",
+      "hinglish",
+      "ta",
+      "tanglish"
+    ],
+    "max_reschedule_days": 3,
     "voice_call": true
   },
-  "urbankurta": { "display_name": "UrbanKurta", "tone": "friendly" },
-  "glowveda": { "display_name": "GlowVeda", "tone": "formal", "allowed_actions": ["reschedule", "address", "rto"] },
-  "snackhaus": { "display_name": "SnackHaus", "tone": "friendly", "max_reschedule_days": 3 },
-  "kickstreet": { "display_name": "KickStreet", "tone": "friendly", "languages": ["en", "hinglish", "hi", "tanglish"] },
-  "homenest": { "display_name": "HomeNest", "tone": "formal", "voice_call": false }
+  "Wakefit": {
+    "display_name": "Wakefit"
+  },
+  "Plum": {
+    "display_name": "Plum"
+  },
+  "boAt": {
+    "display_name": "boAt"
+  },
+  "Sugar Cosmetics": {
+    "display_name": "Sugar Cosmetics"
+  },
+  "Mamaearth": {
+    "display_name": "Mamaearth"
+  },
+  "Bewakoof": {
+    "display_name": "Bewakoof"
+  },
+  "Snitch": {
+    "display_name": "Snitch"
+  },
+  "The Souled Store": {
+    "display_name": "The Souled Store"
+  },
+  "Bombay Shaving Co": {
+    "display_name": "Bombay Shaving Co"
+  },
+  "Lenskart Lite": {
+    "display_name": "Lenskart Lite"
+  }
 }
