@@ -8,7 +8,8 @@
 // States (what we are waiting for):
 //   await_choice      customer to pick what they want (menu)
 //   await_order_check "did you place this order?"
-//   await_date        a delivery day (and optional time slot)
+//   await_date        a delivery day
+//   await_slot        a time slot (morning / afternoon / evening)
 //   await_address     the corrected address
 //   await_pincode     a valid, serviceable pincode
 //   await_landmark    a landmark (or "no")
@@ -16,13 +17,14 @@
 //   closed            nothing more to do
 //
 // Draft types (= the structured outcome): reschedule | address | prepaid | rto
-import { addDays, daysBetween } from '../util/time.js';
+import { addDays, daysBetween, weekday } from '../util/time.js';
 
 const FLOW_FOR_INTENT = { reschedule: 'reschedule', update_address: 'address', prepaid: 'prepaid', cancel: 'rto', not_ordered: 'rto' };
 
 // Failure reason -> opening template, first state and the flow we expect.
 export const OPENINGS = {
   unreachable: { template: 'opening_unreachable', state: 'await_date', draft: { type: 'reschedule' } },
+  later: { template: 'opening_later', state: 'await_date', draft: { type: 'reschedule' } },
   address: { template: 'opening_address', state: 'await_address', draft: { type: 'address' } },
   not_ordered: { template: 'opening_not_ordered', state: 'await_order_check', draft: {} },
   refused: { template: 'opening_refused', state: 'await_choice', draft: {} },
@@ -30,8 +32,13 @@ export const OPENINGS = {
   other: { template: 'opening_generic', state: 'await_choice', draft: {} },
 };
 
-/** Maps any TMS reason code/text to one of our reason buckets (code first, then text). */
+/**
+ * Maps a TMS reason code (+ courier remark) to one of our reason buckets.
+ * The code wins, except that a remark saying "not ordered" is more specific than
+ * CUSTOMER_REFUSED (the pack uses that code for both).
+ */
 export function normalizeReason(code = '', text = '') {
+  if (bucket(text) === 'not_ordered') return 'not_ordered';
   return bucket(code) || bucket(text) || 'other';
 }
 
@@ -39,9 +46,10 @@ function bucket(value) {
   const s = String(value || '').toUpperCase();
   if (!s.trim()) return null;
   if (/NOT[_\s-]?ORDER|DENIE|FAKE|DID NOT PLACE|NOT PLACED/.test(s)) return 'not_ordered';
-  if (/CASH|COD|PAYMENT|MONEY|AMOUNT/.test(s)) return 'cod';
+  if (/CASH|(?<![A-Z])COD(?![A-Z])|PAYMENT|MONEY|AMOUNT/.test(s)) return 'cod'; // not the COD inside PINCODE
   if (/REFUS|REJECT|CANCEL/.test(s)) return 'refused';
-  if (/UNAVAIL|UNREACH|NOT[_\s]AVAIL|DOOR|LOCK|NO[_\s]RESPONSE|SWITCH|PHONE|ABSENT/.test(s)) return 'unreachable';
+  if (/FUTURE|LATER|RESCHEDUL/.test(s)) return 'later';
+  if (/UNAVAIL|UNREACH|NOT[_\s-]?REACH|NOT[_\s]AVAIL|DOOR|LOCK|NO[_\s]RESPONSE|SWITCH|PHONE|ABSENT/.test(s)) return 'unreachable';
   if (/ADDRESS|PINCODE|LOCATION|HOUSE|LANDMARK|ROUTE|ODA|INCOMPLETE/.test(s)) return 'address';
   return null;
 }
@@ -51,13 +59,25 @@ const STATE_QUESTION = {
   await_choice: 'what_change',
   await_order_check: 'opening_not_ordered',
   await_date: 'ask_date',
+  await_slot: 'ask_slot',
   await_address: 'ask_address',
   await_pincode: 'ask_pincode',
   await_landmark: 'ask_landmark',
 };
 
-export function dateWindow(today, brand) {
-  return { minDate: addDays(today, 1), maxDate: addDays(today, brand.max_reschedule_days || 7) };
+// Re-attempt dates the TMS accepts: today to 3 days ahead (IST), never a Sunday.
+// A brand can narrow the window (max_reschedule_days) but not widen it.
+export const MAX_REATTEMPT_DAYS = 3;
+export function dateWindow(today, brand = {}) {
+  return { minDate: today, maxDate: addDays(today, Math.min(brand.max_reschedule_days ?? MAX_REATTEMPT_DAYS, MAX_REATTEMPT_DAYS)) };
+}
+export const isDeliveryDate = (date, win) => date >= win.minDate && date <= win.maxDate && weekday(date) !== 0;
+
+/** The first day from tomorrow the courier can come (used by the voice "press 1"). */
+export function nextDeliveryDate(today, brand = {}) {
+  const win = dateWindow(today, brand);
+  for (let i = 1; i <= MAX_REATTEMPT_DAYS; i++) if (isDeliveryDate(addDays(today, i), win)) return addDays(today, i);
+  return today;
 }
 
 /**
@@ -140,10 +160,13 @@ export function decide({ conv, u, brand, today }) {
   let dateRejected = false;
   if (u.date) {
     const offset = daysBetween(today, u.date);
-    if (u.date >= win.minDate && u.date <= win.maxDate) d.date = u.date;
+    if (isDeliveryDate(u.date, win)) d.date = u.date;
     else if (offset >= 0) dateRejected = true;
   }
-  if (u.slot) d.slot = u.slot;
+  // "Any time" books the morning slot (the TMS needs one; morning gives the courier the whole day).
+  if (u.slot) d.slot = u.slot === 'ANY' ? 'MORNING' : u.slot;
+  // "Yes" / "ok" to "what time suits you?" = no preference.
+  else if (st === 'await_slot' && intent === 'yes') d.slot = 'MORNING';
   if (d.type === 'address') {
     if (u.addressText) {
       d.line1 = u.addressText;
@@ -171,14 +194,12 @@ export function decide({ conv, u, brand, today }) {
     const progressed = Boolean(newFlow || u.date || u.slot || u.addressText || u.pincode || u.landmark || u.noLandmark || u.invalidPincode);
     if (intent === 'off_topic') say('off_topic');
     else if (!progressed && intent !== 'money_question' && intent !== 'greeting' && intent !== 'yes') { say('sorry_unclear'); out.unclear = true; }
-    say(missing.key, { ...win, pincode: d.pincode });
+    say(missing.key, { ...win, pincode: d.pincode, date: d.date });
     if (missing.key === 'unserviceable_pincode') { d.line1 = null; d.pincode = null; d.pincodeStatus = null; }
     out.state = missing.state;
     return out;
   }
 
-  if (d.type === 'address' && !d.date) d.date = win.minDate;
-  if (!d.slot) d.slot = 'ANY';
   say(`confirm_${d.type}`, { date: d.date, slot: d.slot, address: d.line1, pincode: d.pincode, landmark: d.landmark });
   out.state = 'await_confirm';
   return out;
@@ -187,8 +208,13 @@ export function decide({ conv, u, brand, today }) {
 function nextMissing(d, dateRejected) {
   switch (d.type) {
     case 'reschedule':
-    case 'prepaid':
       if (!d.date) return { key: dateRejected ? 'invalid_date' : 'ask_date', state: 'await_date' };
+      if (!d.slot) return { key: 'ask_slot', state: 'await_slot' };
+      return null;
+    case 'prepaid':
+      // Switching to prepaid needs nothing else: the TMS sends the payment link and the
+      // courier retries on the next run. A day the customer gave anyway is booked too.
+      if (dateRejected) return { key: 'invalid_date', state: 'await_date' };
       return null;
     case 'address':
       if (!d.line1) return { key: 'ask_address', state: 'await_address' };

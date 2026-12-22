@@ -72,7 +72,7 @@ export function computeMetrics(db) {
     needs_human: byStatus.needs_human || 0,
     active: byStatus.active || 0,
     opted_out: byStatus.opted_out || 0,
-    no_response: byStatus.no_response || 0,
+    no_response: one("SELECT COUNT(*) AS n FROM conversations WHERE json_extract(outcome, '$.no_reply') = 1").n, // handed to ops after one reminder
     closed_abusive: byStatus.closed_abusive || 0,
     time_to_resolve_median_s: median,
     time_to_resolve_avg_s: avg,

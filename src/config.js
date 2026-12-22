@@ -16,7 +16,8 @@ export const config = {
   dbPath: env.DB_PATH || 'data/app.db',
 
   tms: {
-    baseUrl: (env.TMS_BASE_URL || 'http://localhost:4010').replace(/\/$/, ''),
+    // The hosted sandbox by default; `npm run dev:mock` points this at the local mock.
+    baseUrl: (env.TMS_BASE_URL || 'https://d2fx6o52qv8n2b.cloudfront.net').replace(/\/$/, ''),
     apiKey: env.TMS_API_KEY || '',
     rateLimitPerMin: num(env.TMS_RATE_LIMIT_PER_MIN, 30),
     maxRetries: num(env.TMS_MAX_RETRIES, 6),
@@ -47,8 +48,8 @@ export const config = {
 
   followUp: {
     reminderAfterMs: num(env.REMINDER_AFTER_MS, 2 * 60 * 60 * 1000),
-    voiceAfterMs: num(env.VOICE_AFTER_MS, 60 * 60 * 1000),
-    giveUpAfterMs: num(env.GIVE_UP_AFTER_MS, 24 * 60 * 60 * 1000),
+    voiceAfterMs: num(env.VOICE_AFTER_MS, 30 * 60 * 1000),
+    handoffAfterMs: num(env.HANDOFF_AFTER_MS, 60 * 60 * 1000),
     tickMs: num(env.SCHEDULER_TICK_MS, 15_000),
   },
 

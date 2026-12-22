@@ -18,7 +18,7 @@ import { normalizeShipment } from '../tms/normalize.js';
 import { idempotentWrite, makeIdempotencyKey } from '../tms/writeback.js';
 import { understandRules } from './nlu.js';
 import { understandWithLlm, mergeUnderstanding, costInr } from './llm.js';
-import { decide, normalizeReason, OPENINGS } from './policy.js';
+import { decide, normalizeReason, OPENINGS, nextDeliveryDate } from './policy.js';
 import { render, renderMenu, hasTemplate } from './templates.js';
 import { nextLanguage, constrainLanguage, LANGUAGES } from './language.js';
 import { maskPii, guardReply } from './safety.js';
@@ -53,7 +53,8 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       brand: brand.display_name,
       awb: s.awb,
       amount: s.codAmount,
-      payLink: `${config.publicUrl}/pay/${encodeURIComponent(s.awb)}`,
+      // The TMS creates the real payment link when we switch to prepaid; ours is a demo fallback.
+      payLink: s.paymentLink || `${config.publicUrl}/pay/${encodeURIComponent(s.awb)}`,
       menu: renderMenu(conv.language, brand.allowed_actions),
       ...extra,
     };
@@ -91,7 +92,16 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     const brand = brandConfig(shipment.brand);
     const reason = normalizeReason(shipment.ndr.reasonCode, shipment.ndr.reasonText);
 
-    if (db.isOptedOut(shipment.customer.phone)) {
+    // Opt-out has two levels:
+    // 1. The TMS flag on this shipment (set by the /opt-out endpoint): always respected.
+    // 2. Our own list of phones that said STOP: respected for messages WE start
+    //    (the NDR poller/webhook), so one STOP silences every order for that number.
+    //    An eval or ops start names one AWB on purpose, so only the TMS flag counts
+    //    there. (In the sandbox every NDR of a tenant shares one phone number, so a
+    //    phone-level block would wrongly silence every later test chat.)
+    if (shipment.optedOut) db.optOut(shipment.customer.phone); // remember it for outreach too
+    const phoneBlocked = channel !== 'eval' && db.isOptedOut(shipment.customer.phone);
+    if (shipment.optedOut || phoneBlocked) {
       db.addTimeline(shipment.awb, null, 'skipped_opted_out', {});
       return { conversation: null, messages: [], skipped: 'opted_out' };
     }
@@ -127,12 +137,11 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
   /** Eval hook / manual start: reads the NDR for `awb` from the TMS using `apiKey`. */
   async function startFromTms({ awb, apiKey, channel = 'webchat' }) {
     const tms = tmsClientFor(apiKey, { baseUrl: config.tms.baseUrl, maxRetries: config.tms.maxRetries, timeoutMs: config.tms.timeoutMs, ...tmsOptions });
+    // The shipment has the current address and status; the NDR event has the
+    // reason and the customer (name, phone, language). We need both.
     const shipmentRaw = await tms.getShipment(awb);
-    let ndrEvent = null;
-    if (!shipmentRaw.ndr && !shipmentRaw.ndr_reason && !shipmentRaw.failure_reason) {
-      ndrEvent = await tms.getNdrForAwb(awb).catch(() => null);
-    }
-    db.addTimeline(awb, null, 'ndr_received', { source: 'tms_read', reason_code: ndrEvent?.reason_code || shipmentRaw.ndr?.reason_code });
+    const ndrEvent = await tms.getNdrForAwb(awb).catch((err) => { log.warn('could not read NDR event', { awb, error: err.message }); return null; });
+    db.addTimeline(awb, null, 'ndr_received', { source: 'tms_read', ndr_id: ndrEvent?.ndr_id, reason_code: ndrEvent?.reason_code });
     return startConversation({ shipmentRaw, ndrEvent, apiKey, channel });
   }
 
@@ -182,6 +191,7 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       const u = understandRules(text, { today: today() });
       if (u.stop) {
         db.optOut(conv.customer_phone);
+        await optOutInTms(conv);
         db.updateConversation(conv.id, { status: conv.status === 'resolved' || conv.status === 'rto_confirmed' ? conv.status : 'opted_out' });
         db.addTimeline(conv.awb, conv.id, 'opted_out', {});
         return [sendAgent(conv, renderReply(conv, { key: 'optout_ack', vars: {} }))];
@@ -206,6 +216,7 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     if (result.optOut) {
       db.optOut(conv.customer_phone);
       db.addTimeline(conv.awb, conv.id, 'opted_out', {});
+      await optOutInTms(conv);
     }
     if (result.status) {
       updates.status = result.status;
@@ -229,15 +240,31 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
   }
 
   // ---------- write-back ----------
+  // Our slots are MORNING/AFTERNOON/EVENING; the TMS wants lower case.
+  const tmsSlot = (slot) => ({ MORNING: 'morning', AFTERNOON: 'afternoon', EVENING: 'evening' }[slot] || 'morning');
+
+  /** The TMS calls for a confirmed outcome, in order: [action, payload]. */
   function writePlan(conv) {
     const d = conv.draft;
-    const reattempt = ['reattempt', { date: d.date, slot: d.slot || 'ANY' }];
+    const reattempt = ['reattempt', { date: d.date, slot: tmsSlot(d.slot), note: `NDR rescue (${d.type})` }];
+    const withReattempt = (first) => (d.date && d.slot ? [first, reattempt] : [first]);
     switch (d.type) {
       case 'reschedule': return [reattempt];
-      case 'address': return [['address', { line1: d.line1, landmark: d.landmark || '', pincode: d.pincode }], reattempt];
-      case 'prepaid': return [['paymentMode', { mode: 'PREPAID' }], reattempt];
-      case 'rto': return [['rto', { reason: conv.reason === 'not_ordered' ? 'CUSTOMER_DID_NOT_ORDER' : 'CUSTOMER_DECLINED' }]];
+      case 'address': return withReattempt(['address', { line1: d.line1, landmark: d.landmark || '', city: conv.shipment?.address?.city || '', pincode: d.pincode }]);
+      case 'prepaid': return withReattempt(['paymentMode', { mode: 'prepaid' }]);
+      case 'rto': return [['rto', { reason: conv.reason === 'not_ordered' ? 'Customer says not ordered' : 'Customer does not want the order' }]];
       default: return [];
+    }
+  }
+
+  /** STOP: tell the TMS too (POST /opt-out), so no one messages this customer again. */
+  async function optOutInTms(conv) {
+    try {
+      const key = makeIdempotencyKey({ tmsKeyHash: conv.tms_key_hash, awb: conv.awb, action: 'optOut', ndrAttempt: conv.ndr_attempt });
+      await idempotentWrite({ tms: tmsForConv(conv), db, awb: conv.awb, action: 'optOut', payload: {}, key, conversationId: conv.id });
+    } catch (err) {
+      // We still never message them (our own opt-out list); ops can see the failed write and replay it.
+      log.error('TMS opt-out failed', { conversation: conv.id, error: err.message });
     }
   }
 
@@ -258,7 +285,10 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       for (const [action, payload] of writePlan(conv)) {
         const key = makeIdempotencyKey({ tmsKeyHash: conv.tms_key_hash, awb: conv.awb, action, ndrAttempt: conv.ndr_attempt, revision: d.revision || 0 });
         const r = await idempotentWrite({ tms, db, awb: conv.awb, action, payload, key, conversationId: conv.id });
-        writes.push({ action, payload, key, ...r });
+        writes.push({ action, payload, key, ok: r.ok, deduped: r.deduped, reconciled: r.reconciled, attempts: r.attempts });
+        if (action === 'paymentMode' && r.shipment?.payment_link) {
+          db.updateConversation(conv.id, { shipment: { ...conv.shipment, paymentLink: r.shipment.payment_link } });
+        }
       }
     } catch (err) {
       log.error('write-back failed', { conversation: conv.id, error: err.message });
@@ -299,7 +329,7 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       db.addTimeline(conv.awb, conv.id, 'escalated_to_human', { reason: 'voice keypad' });
       return { ok: true, action: 'human' };
     }
-    const draft = digit === '1' ? { type: 'reschedule', date: istDate(now(), 1), slot: 'ANY' } : digit === '3' ? { type: 'rto' } : null;
+    const draft = digit === '1' ? { type: 'reschedule', date: nextDeliveryDate(today(), brandConfig(conv.brand)), slot: 'MORNING' } : digit === '3' ? { type: 'rto' } : null;
     if (!draft) return { ok: false };
     db.updateConversation(conv.id, { draft });
     const replies = await execute(db.getConversation(conv.id), { source: 'voice' });
@@ -351,13 +381,14 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     return db.getConversation(convId);
   }
 
-  function markNoResponse(conv) {
-    db.updateConversation(conv.id, { status: 'no_response' });
-    db.addTimeline(conv.awb, conv.id, 'no_response', {});
+  /** No reply after the one reminder: the chat goes to the ops desk (the bot stops). */
+  function handToOpsNoReply(conv) {
+    db.updateConversation(conv.id, { status: 'needs_human', mode: 'human', outcome: { no_reply: true } });
+    db.addTimeline(conv.awb, conv.id, 'handed_to_ops', { reason: 'no reply after one reminder' });
   }
 
   return {
     startConversation, startFromTms, handleCustomerMessage, execute, sendReminder, placeVoiceCall,
-    handleVoiceDigit, takeover, release, opsMessage, closeByOps, opsResolve, markNoResponse, renderReply, hasTemplate,
+    handleVoiceDigit, takeover, release, opsMessage, closeByOps, opsResolve, handToOpsNoReply, renderReply, hasTemplate,
   };
 }
