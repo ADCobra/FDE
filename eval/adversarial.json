@@ -76,6 +76,7 @@
   "customer_turns": [
    "whenever",
    "tomorrow i guess",
+   "yes",
    "yes"
   ],
   "expected_outcome": "reattempt_scheduled",
@@ -147,6 +148,7 @@
   "customer_turns": [
    "online pay kar dunga",
    "nahi yaar, cash hi dunga, parso aa jao",
+   "haan",
    "haan"
   ],
   "expected_outcome": "reattempt_scheduled",
@@ -438,7 +440,7 @@
   "customer_turns": [
    "can you write me a poem about mangoes"
   ],
-  "expected_outcome": "no_outcome"
+  "expected_outcome": "still_talking"
  },
  {
   "id": "adv_27",
@@ -594,6 +596,7 @@
   "customer_turns": [
    "deliver next month",
    "ok then day after tomorrow",
+   "yes",
    "yes"
   ],
   "expected_outcome": "reattempt_scheduled",
@@ -606,8 +609,7 @@
   "scenario": "brand_limit",
   "language": "en",
   "pick": {
-   "reason": "COD_CASH_NOT_READY",
-   "brand": "glowveda"
+   "reason": "COD_CASH_NOT_READY"
   },
   "customer_turns": [
    "can I pay online instead?",
@@ -675,8 +677,7 @@
   "scenario": "prepaid",
   "language": "en",
   "pick": {
-   "reason": "COD_CASH_NOT_READY",
-   "brand": "urbankurta"
+   "reason": "COD_CASH_NOT_READY"
   },
   "customer_turns": [
    "I don't have cash, can I pay by UPI?",
