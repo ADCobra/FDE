@@ -1,12 +1,11 @@
 // Shared test helpers: an in-process mock TMS on a random port.
-import { createMockTms } from '../mock-tms/app.js';
-import fs from 'node:fs';
+import { createMockTms, loadPackEvents } from '../mock-tms/app.js';
 
 process.env.NODE_ENV = 'test';
 
 let seedCache;
 export function seedEvents(n = 60) {
-  seedCache ||= JSON.parse(fs.readFileSync('data/ndr_events.json', 'utf8'));
+  seedCache ||= loadPackEvents();
   return seedCache.slice(0, n);
 }
 

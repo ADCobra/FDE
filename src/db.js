@@ -202,7 +202,7 @@ export function openDb(file = ':memory:') {
     // ---------- NDR events ----------
     insertNdrEvent(e) {
       const r = db.prepare('INSERT OR IGNORE INTO ndr_events (event_id, awb, reason_code, attempt, raw, received_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(e.event_id, e.awb, e.reason_code || null, e.attempt_number || 1, json(e), nowIso());
+        .run(e.ndr_id || e.event_id, e.awb, e.reason_code || null, e.attempt_no || e.attempt_number || 1, json(e), nowIso());
       return r.changes > 0;
     },
     listNdrEvents({ pending = false, limit = 100 } = {}) {

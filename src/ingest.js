@@ -1,5 +1,6 @@
 // NDR ingestion from the TMS (architecture step 1).
-// - Polling: walks the paginated /v1/ndr-events feed and stores new events.
+// - Polling: walks the paginated /v1/ndr?status=open feed (50 per page) and stores new events.
+//   The TMS team says the webhook sometimes drops events, so we poll even with a webhook.
 // - Webhook: POST /api/webhooks/tms/ndr pushes one event (see routes/ops.js).
 // Stored events wait in a queue; conversations start automatically for new
 // events when AUTO_START is on, or from the ops console ("Start next N").
@@ -29,10 +30,9 @@ export function createIngestor({ db, orchestrator }) {
     const tms = await client();
     let seen = 0;
     let added = 0;
-    for await (const event of tms.paginate('/v1/ndr-events', { limit: 100 })) {
+    for await (const event of tms.paginate('/v1/ndr', { query: { status: 'open' }, maxPages })) {
       seen++;
       if (db.insertNdrEvent(event)) added++;
-      if (seen >= maxPages * 100) break;
     }
     db.setKv('last_poll_at', new Date().toISOString());
     log.info('ndr poll done', { seen, added });

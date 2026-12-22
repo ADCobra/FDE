@@ -134,10 +134,13 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
 
 export function webhookRoutes({ ingestor }) {
   const r = express.Router();
-  // TMS pushes NDR events here (alternative to polling).
+  // TMS pushes NDR events here (POST /v1/webhooks registers the URL). The sandbox
+  // sends { type: 'ndr.created', data: event }; a bare event or a list also works.
+  // Polling still runs, because the TMS team says the webhook sometimes drops events.
   r.post('/tms/ndr', (req, res) => {
-    const events = Array.isArray(req.body) ? req.body : [req.body];
-    const added = events.filter((e) => e?.event_id && e?.awb).map((e) => ingestor.receive(e)).filter(Boolean).length;
+    const body = Array.isArray(req.body) ? req.body : [req.body];
+    const events = body.map((x) => (x?.data && x?.type ? x.data : x));
+    const added = events.filter((e) => (e?.ndr_id || e?.event_id) && e?.awb).map((e) => ingestor.receive(e)).filter(Boolean).length;
     res.status(202).json({ received: events.length, added });
   });
   return r;

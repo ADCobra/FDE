@@ -6,19 +6,21 @@
 // the caller what kind of failure happened. src/tms/writeback.js decides whether
 // a retry is safe (it first reads the shipment back to see if the write landed).
 //
-// All endpoint paths live in ENDPOINTS so adapting to the real sandbox is one edit.
+// All endpoint paths live in ENDPOINTS. They match the hosted sandbox's docs
+// (https://d2fx6o52qv8n2b.cloudfront.net/), checked against the live API.
 import { SlidingWindowLimiter, defaultSleep } from './rateLimiter.js';
 import { log } from '../util/log.js';
 import { config } from '../config.js';
 
 export const ENDPOINTS = {
-  ndrEvents: () => '/v1/ndr-events',
+  ndrEvents: () => '/v1/ndr',
   shipment: (awb) => `/v1/shipments/${encodeURIComponent(awb)}`,
   pincode: (pin) => `/v1/pincodes/${encodeURIComponent(pin)}`,
   reattempt: (awb) => ['POST', `/v1/shipments/${encodeURIComponent(awb)}/reattempt`],
-  address: (awb) => ['PATCH', `/v1/shipments/${encodeURIComponent(awb)}/address`],
+  address: (awb) => ['POST', `/v1/shipments/${encodeURIComponent(awb)}/address`],
   paymentMode: (awb) => ['POST', `/v1/shipments/${encodeURIComponent(awb)}/payment-mode`],
   rto: (awb) => ['POST', `/v1/shipments/${encodeURIComponent(awb)}/rto`],
+  optOut: (awb) => ['POST', `/v1/shipments/${encodeURIComponent(awb)}/opt-out`],
   createTenant: () => '/v1/sandbox/tenants',
 };
 
@@ -64,7 +66,6 @@ export class TmsClient {
         method,
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
-          'X-API-Key': this.apiKey,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...headers,
         },
@@ -88,8 +89,13 @@ export class TmsClient {
       this.stats.serverErrors++;
       throw new TmsError(`TMS ${res.status}`, { status: res.status, kind: 'ambiguous', body: data });
     }
-    if (res.status === 409) throw new TmsError('conflict', { status: 409, kind: 'conflict', body: data });
-    throw new TmsError(`TMS ${res.status}: ${JSON.stringify(data)}`, { status: res.status, kind: 'client', body: data });
+    // The sandbox sends { error: { code, message } }. A 409 OPTED_OUT / RTO_CONFIRMED is a
+    // definite "no", not an "it may have happened", so it is a client error, not a conflict.
+    const code = data?.error?.code || null;
+    if (res.status === 409 && !['OPTED_OUT', 'RTO_CONFIRMED'].includes(code)) throw new TmsError('conflict', { status: 409, kind: 'conflict', body: data });
+    const err = new TmsError(`TMS ${res.status} ${code || ''}: ${data?.error?.message || JSON.stringify(data)}`, { status: res.status, kind: 'client', body: data });
+    err.code = code;
+    throw err;
   }
 
   // Safe (read) request with retries.
@@ -111,21 +117,14 @@ export class TmsClient {
     throw lastError;
   }
 
-  // Walks every page of a list endpoint. Understands the common pagination styles
-  // (cursor, page numbers, `next` links) so it keeps working if the real API differs.
-  async *paginate(path, { limit = 50, query = {} } = {}) {
-    let cursor = null;
+  // Walks every page of a list endpoint. The sandbox uses ?page=&per_page= (max 50)
+  // and returns { data, next_page }, with next_page null on the last page.
+  async *paginate(path, { perPage = 50, query = {}, maxPages = Infinity } = {}) {
     let page = 1;
-    for (;;) {
-      const params = { limit, ...query, ...(cursor ? { cursor } : {}), ...(cursor === null && page > 1 ? { page } : {}) };
-      const body = await this.request('GET', path, { query: params });
-      const items = Array.isArray(body) ? body : body?.data || body?.items || body?.results || [];
-      for (const item of items) yield item;
-      const next = body?.next_cursor ?? body?.cursor?.next ?? body?.pagination?.next_cursor ?? null;
-      if (next) { cursor = next; continue; }
-      const totalPages = body?.total_pages ?? body?.pagination?.total_pages;
-      if (totalPages && page < totalPages) { cursor = null; page++; continue; }
-      return;
+    for (let n = 0; n < maxPages && page; n++) {
+      const body = await this.request('GET', path, { query: { ...query, page, per_page: perPage } });
+      for (const item of body?.data || []) yield item;
+      page = body?.next_page || null;
     }
   }
 
@@ -142,19 +141,16 @@ export class TmsClient {
     return latest;
   }
 
-  async checkPincode(pincode) {
-    try {
-      return await this.request('GET', ENDPOINTS.pincode(pincode));
-    } catch (err) {
-      if (err.kind === 'client') return { pincode, serviceable: err.status === 404 ? null : false, invalid: err.status === 422 };
-      throw err;
-    }
+  // -> { pincode, valid, serviceable }
+  checkPincode(pincode) {
+    return this.request('GET', ENDPOINTS.pincode(pincode));
   }
 
-  // Exactly one write attempt. `action` is one of reattempt | address | paymentMode | rto.
+  // Exactly one write attempt. `action` is one of reattempt | address | paymentMode | rto | optOut.
+  // The key goes in the Idempotency-Key header: the sandbox de-duplicates on it.
   writeOnce(action, awb, payload, idempotencyKey) {
     const [method, path] = ENDPOINTS[action](awb);
-    return this.sendOnce(method, path, { body: { ...payload, reference: idempotencyKey }, headers: { 'Idempotency-Key': idempotencyKey } });
+    return this.sendOnce(method, path, { body: payload, headers: { 'Idempotency-Key': idempotencyKey } });
   }
 
   static async createTenant(baseUrl, name = 'ndr-rescue') {

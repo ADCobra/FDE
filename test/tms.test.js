@@ -5,6 +5,12 @@ import { TmsClient } from '../src/tms/client.js';
 import { SlidingWindowLimiter } from '../src/tms/rateLimiter.js';
 import { idempotentWrite, makeIdempotencyKey, isApplied } from '../src/tms/writeback.js';
 import { openDb } from '../src/db.js';
+import { nextDeliveryDate } from '../src/agent/policy.js';
+import { istDate } from '../src/util/time.js';
+
+// The TMS only takes dates from today to 3 days ahead, never a Sunday.
+const okDate = () => nextDeliveryDate(istDate());
+const reattemptCount = (tms, awb) => tms.tenant.shipments.get(awb).timeline.filter((t) => t.event === 'REATTEMPT_SCHEDULED').length;
 
 const freeLimiter = () => new SlidingWindowLimiter({ limit: 10_000 });
 
@@ -38,11 +44,11 @@ test('429 is honoured with Retry-After instead of failing', async () => {
   await tms.close();
 });
 
-test('paginate walks every page of the NDR feed', async () => {
-  const tms = await startMockTms({ errorRate: 0, pageSize: 7 });
+test('paginate follows next_page through the whole NDR feed', async () => {
+  const tms = await startMockTms({ errorRate: 0, maxPerPage: 7 });
   const client = new TmsClient({ baseUrl: tms.baseUrl, apiKey: tms.apiKey, limiter: freeLimiter(), sleep: fastSleep });
   const all = [];
-  for await (const e of client.paginate('/v1/ndr-events', { limit: 7 })) all.push(e.event_id);
+  for await (const e of client.paginate('/v1/ndr', { perPage: 50, query: { status: 'open' } })) all.push(e.ndr_id);
   assert.equal(all.length, 60);
   assert.equal(new Set(all).size, 60);
   await tms.close();
@@ -50,38 +56,62 @@ test('paginate walks every page of the NDR feed', async () => {
 
 test('lost write responses never create a double re-attempt', async () => {
   // Every write is applied but 70% of responses are lost; 20% of all requests 500.
+  // The mock ignores Idempotency-Key here, so only our own ledger + read-back protect us.
   const tms = await startMockTms({ errorRate: 0.2, lostWriteRate: 0.7, rateLimitPerMin: 1e6 });
   const client = new TmsClient({ baseUrl: tms.baseUrl, apiKey: tms.apiKey, limiter: freeLimiter(), sleep: fastSleep, maxRetries: 10 });
-  const db = openDb();
-  for (const e of seedEvents(20)) {
-    const key = makeIdempotencyKey({ tmsKeyHash: 'h', awb: e.awb, action: 'reattempt', ndrAttempt: 1 });
-    const payload = { date: '2026-12-23', slot: 'EVENING' };
-    await idempotentWrite({ tms: client, db, awb: e.awb, action: 'reattempt', payload, key, sleep: fastSleep });
-    // Calling again (customer says "yes" twice) must not write again.
-    const again = await idempotentWrite({ tms: client, db, awb: e.awb, action: 'reattempt', payload, key, sleep: fastSleep });
-    assert.equal(again.deduped, true);
-    assert.equal(tms.tenant.shipments.get(e.awb).reattempts.length, 1, `double booking for ${e.awb}`);
+  const db = openDb(':memory:');
+  try {
+    for (const e of seedEvents(20)) {
+      const key = makeIdempotencyKey({ tmsKeyHash: 'h', awb: e.awb, action: 'reattempt', ndrAttempt: 1 });
+      const payload = { date: okDate(), slot: 'evening' };
+      await idempotentWrite({ tms: client, db, awb: e.awb, action: 'reattempt', payload, key, sleep: fastSleep });
+      // Calling again (customer says "yes" twice) must not write again.
+      const again = await idempotentWrite({ tms: client, db, awb: e.awb, action: 'reattempt', payload, key, sleep: fastSleep });
+      assert.equal(again.deduped, true);
+      assert.equal(reattemptCount(tms, e.awb), 1, `double booking for ${e.awb}`);
+    }
+  } finally {
+    await tms.close();
   }
-  await tms.close();
 });
 
 test('concurrent identical writes share one request', async () => {
   const tms = await startMockTms({ errorRate: 0, lostWriteRate: 0 });
   const client = new TmsClient({ baseUrl: tms.baseUrl, apiKey: tms.apiKey, limiter: freeLimiter(), sleep: fastSleep });
-  const db = openDb();
+  const db = openDb(':memory:');
   const awb = seedEvents()[3].awb;
   const key = makeIdempotencyKey({ tmsKeyHash: 'h', awb, action: 'reattempt' });
-  const args = { tms: client, db, awb, action: 'reattempt', payload: { date: '2026-12-24', slot: 'MORNING' }, key, sleep: fastSleep };
-  await Promise.all([idempotentWrite(args), idempotentWrite(args), idempotentWrite(args)]);
-  assert.equal(tms.tenant.shipments.get(awb).reattempts.length, 1);
-  await tms.close();
+  const args = { tms: client, db, awb, action: 'reattempt', payload: { date: okDate(), slot: 'morning' }, key, sleep: fastSleep };
+  try {
+    await Promise.all([idempotentWrite(args), idempotentWrite(args), idempotentWrite(args)]);
+    assert.equal(reattemptCount(tms, awb), 1);
+  } finally {
+    await tms.close();
+  }
 });
 
-test('isApplied recognises each kind of write', () => {
-  const base = { status: 'NDR', reattempts: [], payment_mode: 'COD', address: { pincode: '600001', line1: 'a' } };
-  assert.equal(isApplied('reattempt', { date: 'd' }, { ...base, reattempts: [{ date: 'd' }] }, 'k', { reattempts: 0 }), true);
-  assert.equal(isApplied('paymentMode', { mode: 'PREPAID' }, { ...base, payment_mode: 'PREPAID' }, 'k'), true);
-  assert.equal(isApplied('rto', {}, { ...base, status: 'RTO_INITIATED' }, 'k'), true);
+test('an opted-out shipment is a clear "no", not a retry', async () => {
+  const tms = await startMockTms({ errorRate: 0, lostWriteRate: 0 });
+  const client = new TmsClient({ baseUrl: tms.baseUrl, apiKey: tms.apiKey, limiter: freeLimiter(), sleep: fastSleep });
+  const awb = seedEvents()[5].awb;
+  try {
+    await client.writeOnce('optOut', awb, {}, 'k1');
+    await assert.rejects(client.writeOnce('reattempt', awb, { date: okDate(), slot: 'morning' }, 'k2'), (e) => e.kind === 'client' && e.code === 'OPTED_OUT');
+    const other = seedEvents()[6].awb; // uppercase slots are refused by the sandbox
+    await assert.rejects(client.writeOnce('reattempt', other, { date: okDate(), slot: 'MORNING' }, 'k3'), (e) => e.status === 422 && e.code === 'BAD_SLOT');
+  } finally {
+    await tms.close();
+  }
+});
+
+test('isApplied reads the sandbox shipment shape', () => {
+  const base = { status: 'NDR', next_attempt: null, timeline: [], payment_mode: 'COD', opted_out: false, address: { pincode: '600001', line1: 'a' } };
+  const booked = { ...base, status: 'REATTEMPT_SCHEDULED', next_attempt: { date: 'd', slot: 'evening' }, timeline: [{ event: 'REATTEMPT_SCHEDULED' }] };
+  assert.equal(isApplied('reattempt', { date: 'd', slot: 'evening' }, booked, 'k', { reattempts: 0 }), true);
+  assert.equal(isApplied('reattempt', { date: 'd', slot: 'evening' }, booked, 'k', { reattempts: 1 }), false); // booked before, not by us
+  assert.equal(isApplied('paymentMode', { mode: 'prepaid' }, { ...base, payment_mode: 'PREPAID_PENDING' }, 'k'), true);
+  assert.equal(isApplied('rto', {}, { ...base, status: 'RTO_CONFIRMED' }, 'k'), true);
+  assert.equal(isApplied('optOut', {}, { ...base, opted_out: true }, 'k'), true);
   assert.equal(isApplied('address', { pincode: '600002', line1: 'b' }, base, 'k'), false);
 });
 

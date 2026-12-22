@@ -1,37 +1,41 @@
-// Converts a TMS shipment (and optional NDR event) into the one shape the
-// agent uses. It accepts a few common field names so small differences in the
-// real sandbox's JSON don't break the agent.
+// Converts a TMS shipment plus its NDR event into the one shape the agent uses.
+//
+// The sandbox splits the data in two:
+//   GET /v1/shipments/{awb}  -> status, address (current), payment, next_attempt, opted_out, timeline
+//   GET /v1/ndr?awb=         -> ndr_id, reason_code, courier_remark, attempt_no, customer {name, phone, preferred_language}
+// So the customer comes from the NDR event and the address from the shipment
+// (it is the latest one, e.g. after an address fix).
 const first = (...values) => values.find((v) => v !== undefined && v !== null && v !== '');
 
 export function normalizeShipment(raw = {}, ndrEvent = null) {
-  const c = raw.customer || raw.consignee || raw.receiver || {};
-  const a = raw.address || raw.delivery_address || c.address || raw.shipping_address || {};
-  const n = raw.ndr || raw.latest_ndr || raw.last_ndr || {};
   const e = ndrEvent || {};
+  const c = e.customer || raw.customer || {};
+  const a = raw.address || e.address || {};
   return {
-    awb: first(raw.awb, raw.awb_number, raw.tracking_number, e.awb),
-    orderId: first(raw.order_id, raw.orderId, raw.order_number),
-    brand: first(raw.brand, raw.brand_id, raw.merchant, raw.seller, 'default'),
-    status: first(raw.status, raw.shipment_status),
-    paymentMode: String(first(raw.payment_mode, raw.payment_type, raw.paymentMode, 'COD')).toUpperCase(),
-    codAmount: Number(first(raw.cod_amount, raw.amount, raw.cod_value, raw.order_value, 0)),
+    awb: first(raw.awb, e.awb),
+    brand: first(raw.brand, e.brand, 'default'),
+    status: first(raw.status, 'NDR'),
+    optedOut: raw.opted_out === true,
+    paymentMode: String(first(raw.payment_mode, e.payment_mode, 'COD')).toUpperCase(),
+    codAmount: Number(first(raw.cod_amount, e.cod_amount, 0)),
+    items: e.items || [],
     customer: {
-      name: first(c.name, raw.customer_name, raw.consignee_name, 'Customer'),
-      phone: first(c.phone, c.mobile, raw.customer_phone, raw.phone),
-      language: first(c.preferred_language, c.language, raw.language),
+      name: first(c.name, 'Customer'),
+      phone: first(c.phone),
+      language: first(c.preferred_language),
     },
     address: {
-      line1: first(a.line1, a.address_line1, a.street, typeof a === 'string' ? a : undefined, ''),
+      line1: first(a.line1, ''),
       landmark: first(a.landmark, ''),
       city: first(a.city, ''),
-      state: first(a.state, ''),
-      pincode: String(first(a.pincode, a.pin, a.zip, a.postal_code, '')),
+      pincode: String(first(a.pincode, '')),
     },
     ndr: {
-      reasonCode: first(e.reason_code, n.reason_code, n.code, raw.ndr_reason, raw.failure_reason, 'UNKNOWN'),
-      reasonText: first(e.reason_text, e.reason, n.reason_text, n.reason, raw.ndr_remarks, ''),
-      attempt: Number(first(e.attempt_number, n.attempt_number, n.attempt, raw.attempt_count, 1)),
-      eventId: first(e.event_id, e.id, null),
+      reasonCode: first(e.reason_code, raw.timeline?.find((t) => t.event === 'DELIVERY_FAILED')?.detail, 'UNKNOWN'),
+      reasonText: first(e.courier_remark, ''),
+      attempt: Number(first(e.attempt_no, 1)),
+      eventId: first(e.ndr_id, null),
+      attemptedAt: first(e.attempted_at, null),
     },
   };
 }

@@ -5,8 +5,8 @@
 // three layers:
 //   1. Local ledger (tms_writes table) keyed by a deterministic idempotency key.
 //      Once a key has succeeded we never send it again.
-//   2. The same key goes to the TMS as an `Idempotency-Key` header and a
-//      `reference` field, so a TMS that supports it de-duplicates too.
+//   2. The same key goes to the TMS as an `Idempotency-Key` header. The sandbox
+//      de-duplicates on it ("if you send it we dedupe; if you don't, we don't").
 //   3. Before retrying an ambiguous failure we read the shipment back and check
 //      whether the change is already there ("reconcile"). Only if it is not do we retry.
 import crypto from 'node:crypto';
@@ -27,34 +27,38 @@ export function makeIdempotencyKey({ tmsKeyHash, awb, action, ndrAttempt = 1, re
   return `ndr-${action}-${h}`;
 }
 
-// What we compare before/after to tell if a write landed.
+// What we compare before/after to tell if a write landed. The sandbox's shipment
+// has no list of re-attempts, but every write adds a line to its timeline, so we
+// count REATTEMPT_SCHEDULED lines: one more than before = our write landed.
+const countEvents = (s, name) => (Array.isArray(s?.timeline) ? s.timeline.filter((t) => t.event === name).length : null);
 function snapshot(s = {}) {
   return {
     status: s.status,
-    reattempts: Array.isArray(s.reattempts) ? s.reattempts.length : null,
-    nextAttempt: s.next_attempt_date || s.reattempt_date || null,
+    reattempts: countEvents(s, 'REATTEMPT_SCHEDULED'),
+    nextAttempt: s.next_attempt || null,
     paymentMode: s.payment_mode,
     pincode: s.address?.pincode,
     line1: s.address?.line1,
+    optedOut: s.opted_out === true,
   };
 }
 
-/** Does `shipment` already reflect this write? */
+/** Does `shipment` already reflect this write? (`baseline` = snapshot before we sent it) */
 export function isApplied(action, payload, shipment, key, baseline = null) {
   if (!shipment) return false;
-  const refs = [...(shipment.history || []), ...(shipment.events || []), ...(shipment.reattempts || [])];
-  if (refs.some((h) => h && (h.reference === key || h.idempotency_key === key))) return true;
   const now = snapshot(shipment);
   switch (action) {
     case 'reattempt':
       if (baseline && now.reattempts !== null && baseline.reattempts !== null) return now.reattempts > baseline.reattempts;
-      return (shipment.reattempts || []).some((r) => r.date === payload.date) || now.nextAttempt === payload.date;
+      return now.nextAttempt?.date === payload.date && now.nextAttempt?.slot === payload.slot;
     case 'address':
       return now.pincode === payload.pincode && (!payload.line1 || now.line1 === payload.line1);
     case 'paymentMode':
-      return now.paymentMode === payload.mode;
+      return /PREPAID/i.test(now.paymentMode || ''); // the sandbox shows PREPAID_PENDING until the customer pays
     case 'rto':
       return /RTO/i.test(now.status || '');
+    case 'optOut':
+      return now.optedOut;
     default:
       return false;
   }
@@ -63,7 +67,7 @@ export function isApplied(action, payload, shipment, key, baseline = null) {
 const inflight = new Map(); // key -> promise, so two concurrent calls share one write
 
 /**
- * Performs a write at most once. Returns { ok, reconciled, deduped, attempts } or
+ * Performs a write at most once. Returns { ok, reconciled, deduped, attempts, shipment } or
  * throws a TmsError when the write definitely failed.
  */
 export function idempotentWrite(args) {
@@ -92,10 +96,11 @@ async function doWrite({ tms, db, awb, action, payload, key, conversationId = nu
     db.addTimeline(awb, conversationId, 'tms_write_failed', { action, key, attempt: 0, error: `could not read shipment before writing: ${err.message}` });
     throw err;
   }
-  if (isApplied(action, payload, before, key, null) && (prior || hasRef(before, key))) {
+  // A key we already tried (e.g. the app crashed mid-write) whose change is on the shipment: done.
+  if (prior && isApplied(action, payload, before, key, null)) {
     db.finishWrite(key, 'succeeded', { reconciled: true });
     db.addTimeline(awb, conversationId, 'tms_write_reconciled', { action, key, attempt: 0, note: 'already applied before sending' });
-    return { ok: true, reconciled: true, attempts: 0 };
+    return { ok: true, reconciled: true, attempts: 0, shipment: before };
   }
   const baseline = snapshot(before);
 
@@ -106,11 +111,11 @@ async function doWrite({ tms, db, awb, action, payload, key, conversationId = nu
     db.addTimeline(awb, conversationId, 'tms_write_attempt', { action, key, attempt, payload });
     const sentAt = Date.now();
     try {
-      await tms.writeOnce(action, awb, payload, key);
+      const response = await tms.writeOnce(action, awb, payload, key);
       db.recordWriteAttempt(key);
       db.finishWrite(key, 'succeeded');
       db.addTimeline(awb, conversationId, 'tms_write_succeeded', { action, key, attempt, ms: Date.now() - sentAt });
-      return { ok: true, attempts: attempt };
+      return { ok: true, attempts: attempt, shipment: response };
     } catch (err) {
       if (!(err instanceof TmsError)) throw err;
       db.recordWriteAttempt(key, `${err.kind}:${err.status}`);
@@ -143,7 +148,7 @@ async function doWrite({ tms, db, awb, action, payload, key, conversationId = nu
       if (applied) {
         db.finishWrite(key, 'succeeded', { reconciled: true });
         db.addTimeline(awb, conversationId, 'tms_write_reconciled', { action, key, attempt, note: 'response lost but write found on shipment' });
-        return { ok: true, reconciled: true, attempts: attempt };
+        return { ok: true, reconciled: true, attempts: attempt, shipment: current };
       }
     }
   }
@@ -152,4 +157,3 @@ async function doWrite({ tms, db, awb, action, payload, key, conversationId = nu
   throw new TmsError('write retries exhausted', { kind: 'exhausted' });
 }
 
-const hasRef = (s, key) => [...(s?.history || []), ...(s?.reattempts || [])].some((h) => h?.reference === key);
