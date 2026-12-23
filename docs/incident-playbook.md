@@ -7,17 +7,17 @@ The goal is to fix it for this customer within the hour, stop it from happening 
 ## 1. Detect (minutes)
 How we find out:
 - **The customer tells us**, in the chat or on a call. The ops console shows the chat with the full conversation.
-- **The daily write audit.** Ops compares each written outcome with the last customer message in 50 random chats. The *Shipment & outcome* tab shows both side by side.
+- **The daily write audit.** Ops compares each written outcome with the last customer message in 50 random chats. The chat and the *Technical details* section (draft and written outcome) show both side by side.
 - **Metric spike.** A second NDR on a shipment we "rescued" in the last 48 hours, or a jump in the human takeover rate.
 
 ## 2. Contain (first 15 minutes)
-- If it looks like more than one case, or we can't explain it yet: press **⏸ Pause write-backs** in the console header (the kill switch, `POST /api/ops/kill-switch`). The bot keeps talking and confirming, but every outcome is **held for ops review** instead of being written to the TMS. The customer is told "our team will check and confirm shortly". Ops writes held outcomes with **✔ Write held outcome**.
+- If it looks like more than one case, or we can't explain it yet: choose **More → Pause all TMS updates** in the console header (the kill switch, `POST /api/ops/kill-switch`). The bot keeps talking and confirming, but every outcome is **held for ops review** instead of being written to the TMS. The customer is told "our team will check and confirm shortly". Ops writes held outcomes with **Approve and save to TMS**.
 - Nothing else stops. Reminders, STOP handling and human takeover keep working.
 
 ## 3. Correct the shipment (same hour)
-1. Open the conversation and click **🙋 Take over**. The bot pauses and the customer sees "a Dellivery team member has joined".
+1. Open the conversation and click **Take over chat**. The bot pauses and the customer sees "a Dellivery team member has joined".
 2. Apologise in plain words. Don't promise anything about money: the bot's refund/discount guard checks bot replies, not what ops types, so this is on us.
-3. Click **✎ Correct reschedule**, enter the right date and slot. This writes a **new re-attempt with a new idempotency key** (`revision 1`). The old key would have been deduplicated, which is correct for retries but wrong for a correction. The timeline shows `outcome_correction` with the previous and new values.
+3. Choose **More → Fix the booked date or time**, enter the right date and slot. This writes a **new re-attempt with a new idempotency key** (`revision 1`). The old key would have been deduplicated, which is correct for retries but wrong for a correction. The timeline shows `outcome_correction` with the previous and new values.
 4. Check **TMS writes** → the new write and its trace, and **Check live TMS state** → the latest re-attempt has the right date and slot.
 5. The customer gets the confirmation of the new slot.
 

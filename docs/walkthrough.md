@@ -12,11 +12,11 @@ Half the score is a 20-minute walkthrough with an AI interviewer. It will ask ho
 
 Run `npm run dev`, open http://localhost:3000.
 
-1. **Start NDRs.** Click "▶ Start next 5 NDRs". Each opening is different: unreachable gets "when should we come?", address issues get "please send the full address", not-ordered gets "did you place this order?".
-2. **Customer chat.** Open "💬 Customer chat" on an unreachable one. Type `kal subah nahi, parso shaam`. The bot confirms *day after tomorrow, evening*. Reply `haan`. Done.
+1. **Start NDRs.** Click "Message next 5 customers". Each opening is different: unreachable gets "when should we come?", address issues get "please send the full address", not-ordered gets "did you place this order?".
+2. **Customer chat.** On an unreachable one, choose "More → Open customer's view". Type `kal subah nahi, parso shaam`. The bot confirms *day after tomorrow, evening*. Reply `haan`. Done.
 3. **Live console.** The list, metrics and per-brand table update by themselves (the green "Live" badge means server-sent events).
-4. **Write-back proof.** Open the *TMS writes* tab. Show the idempotency key and the trace. With the mock's chaos on, you'll often see "attempt 1: no clear answer (500)", then "read shipment back: change IS there → do not resend", then "reconciled". Click **↻ Replay with the same key**. The toast says *deduplicated, TMS still shows 1 re-attempt*.
-5. **Human takeover.** Click "🙋 Take over". The yellow "Bot paused" banner appears, the list shows ⏸ BOT PAUSED, and the customer sees "a Dellivery team member has joined". Type a reply as ops. Click "🤖 Return to agent".
+4. **Write-back proof.** Open *Technical details* under the chat. Show the idempotency key and the trace. With the mock's chaos on, you'll often see "try 1: no clear answer (500)", then "read the shipment back: the change is there, so not resent", then "sorted out". Click **Send it again (to prove it won't double-book)**. The message says it was not sent again and the TMS still shows 1 booking.
+5. **Human takeover.** Click "Take over chat". A yellow line says you're handling the chat, the chat moves to the *Needs you* tab, and the customer sees "a Dellivery team member has joined". Type a reply. Click "Hand back to bot".
 6. **Kill switch + correction** (the role-play, section 4).
 7. **Eval.** `npm run eval:adversarial` (47 hand-written hard cases) and `npm run eval -- --chaos` (300 conversations with random 500s and lost responses). Show `eval/report.md`: accuracy, TMS consistency, and ₹ cost per rescued shipment.
 
@@ -72,11 +72,11 @@ Numbers to quote: in the 300-conversation chaos eval, 0 double bookings, 102 wri
 
 Have `docs/incident-playbook.md` open. Show it live:
 
-1. **Contain.** Click "⏸ Pause write-backs". The bot keeps chatting but holds outcomes for review. (Only if more than one case, or the cause is unknown.)
+1. **Contain.** Choose "More → Pause all TMS updates". The bot keeps chatting but holds outcomes for review. (Only if more than one case, or the cause is unknown.)
 2. **Take over** the conversation. Say to the customer, plainly:
    > "I'm sorry, we booked the wrong time for your delivery. You asked for day after tomorrow in the evening, and we booked the morning. I've corrected it now. The courier will come on Wednesday between 4 and 8 PM, and will call before arriving."
    Don't offer money or blame the courier.
-3. Click **✎ Correct reschedule** → new re-attempt with a new key. Show the TMS writes tab: two writes, two keys, and the timeline entry `outcome_correction`.
+3. Choose **More → Fix the booked date or time** → new re-attempt with a new key. Show *Technical details*: two writes, two keys, and the timeline entry `outcome_correction`.
 4. **To your manager:** what happened, how many shipments, when we detected it, when it was fixed, the root cause, and the test that now stops it.
    The real one from our drill: "kal subah nahi, parso shaam" booked the morning because the slot parser ignored "nahi". We fixed it by reading clause by clause, added `adv_46`/`adv_47`, and all evals stayed green.
 5. **Why it can't silently repeat:** every outcome is read back to the customer for a "yes" first, the adversarial eval runs on every change, and the week-1 audit compares written outcomes with the chat every day.

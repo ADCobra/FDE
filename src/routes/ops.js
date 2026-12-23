@@ -13,7 +13,10 @@ const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
   status: c.status, mode: c.mode, state: c.state, channel: c.channel, customer: c.shipment?.customer?.name,
   phone: maskPhone(c.customer_phone || ''), city: c.shipment?.address?.city, cod_amount: c.shipment?.codAmount,
-  outcome: c.outcome?.type || null, created_at: c.created_at, updated_at: c.updated_at,
+  outcome: c.outcome?.type || null,
+  // For the list's plain-words status, e.g. "Delivery booked · Fri 25 Dec, evening".
+  outcome_info: c.outcome ? { date: c.outcome.date, slot: c.outcome.slot, held: !!c.outcome.held, no_reply: !!c.outcome.no_reply } : null,
+  created_at: c.created_at, updated_at: c.updated_at,
   last_customer_at: c.last_customer_at, reminder_sent_at: c.reminder_sent_at, voice_called_at: c.voice_called_at,
 });
 

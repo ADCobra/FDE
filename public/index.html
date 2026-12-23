@@ -3,42 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dellivery NDR Rescue · Ops console</title>
+  <title>Dellivery · Delivery rescue desk</title>
   <link rel="stylesheet" href="/console/console.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="logo">D</span><div><b>Dellivery</b> NDR Rescue<small>Ops console</small></div></div>
-    <div class="badges" id="badges"></div>
-    <div class="actions">
-      <button id="btnPoll" class="ghost" title="Pull new NDR events from the TMS">⟳ Poll TMS</button>
-      <button id="btnStart" title="Start conversations for queued NDRs">▶ Start next 5 NDRs</button>
-      <button id="btnTick" class="ghost" title="Run reminders / voice calls now">⏱ Run follow-ups</button>
-      <button id="btnKill" class="ghost danger" title="Kill switch: hold every bot outcome for ops review instead of writing it to the TMS">⏸ Pause write-backs</button>
+  <header class="top">
+    <div class="title">
+      <b>Dellivery</b> <span>Delivery rescue desk</span>
+      <div class="status-line" id="statusLine">Connecting…</div>
+    </div>
+    <div class="top-actions">
+      <button id="btnStart" class="primary">Message next 5 customers</button>
+      <details class="menu">
+        <summary>More</summary>
+        <div class="menu-body">
+          <button id="btnPoll">Check the TMS for new failed deliveries</button>
+          <button id="btnTick">Send reminders that are due</button>
+          <button id="btnKill" class="danger">Pause all TMS updates</button>
+        </div>
+      </details>
     </div>
   </header>
 
-  <section class="metrics" id="metrics"></section>
-  <section class="brands panel" id="brands" hidden></section>
+  <div class="paused-all" id="pausedAll" hidden>
+    TMS updates are paused. The bot still talks to customers, but anything they agree to waits for you to approve it.
+    <button id="btnResume">Resume updates</button>
+  </div>
+
+  <section class="summary">
+    <p id="summary">Loading today's numbers…</p>
+    <details class="numbers">
+      <summary>See all numbers</summary>
+      <div id="numbers"></div>
+    </details>
+  </section>
 
   <main class="layout">
-    <section class="panel list-panel">
-      <div class="filters">
-        <input id="fQ" placeholder="Search AWB…">
-        <select id="fStatus"><option value="">All statuses</option><option>active</option><option>needs_human</option><option>resolved</option><option>rto_confirmed</option><option>no_response</option><option>opted_out</option><option>closed_abusive</option><option>closed</option></select>
-        <select id="fReason"><option value="">All reasons</option><option>unreachable</option><option>address</option><option>not_ordered</option><option>refused</option><option>cod</option><option>other</option></select>
-        <select id="fLang"><option value="">All languages</option><option value="en">English</option><option value="hi">Hindi</option><option value="hinglish">Hinglish</option><option value="ta">Tamil</option><option value="tanglish">Tanglish</option></select>
-        <select id="fBrand"><option value="">All brands</option></select>
+    <section class="inbox">
+      <div class="tabs" id="tabs">
+        <button data-view="needs" class="on">Needs you <span></span></button>
+        <button data-view="open">In progress <span></span></button>
+        <button data-view="done">Done <span></span></button>
+        <button data-view="all">All <span></span></button>
       </div>
+      <div class="search">
+        <input id="fQ" placeholder="Search by AWB or name">
+        <details class="filters">
+          <summary>Filter</summary>
+          <div class="filter-body">
+            <label>Brand <select id="fBrand"><option value="">Any</option></select></label>
+            <label>Language <select id="fLang"><option value="">Any</option><option value="en">English</option><option value="hi">Hindi</option><option value="hinglish">Hinglish</option><option value="ta">Tamil</option><option value="tanglish">Tanglish</option></select></label>
+            <label>Why it failed <select id="fReason"><option value="">Any</option><option value="unreachable">Couldn't reach customer</option><option value="address">Address problem</option><option value="cod">Cash not ready</option><option value="later">Asked for later</option><option value="refused">Refused at door</option><option value="not_ordered">Says not ordered</option><option value="other">Other</option></select></label>
+          </div>
+        </details>
+      </div>
+      <div class="list" id="list"></div>
       <div class="queue" id="queue"></div>
-      <div class="list" id="list"><p class="empty">No conversations yet. Click “Start next 5 NDRs”.</p></div>
     </section>
 
-    <section class="panel detail-panel" id="detail">
-      <div class="placeholder">
-        <h2>Select a conversation</h2>
-        <p>Pick a shipment on the left to see the chat, timeline and TMS write-backs. You can take over from the agent at any time.</p>
-        <div class="breakdown" id="breakdown"></div>
+    <section class="detail" id="detail">
+      <div class="placeholder" id="placeholder">
+        <h2>Pick a customer on the left</h2>
+        <p>You'll see the chat, what the bot did, and the delivery details. You can take over the chat at any time.</p>
       </div>
     </section>
   </main>
@@ -50,38 +76,40 @@
         <div class="sub" data-f="sub"></div>
       </div>
       <div class="detail-actions">
-        <a data-f="chatLink" target="_blank" class="btn ghost">💬 Customer chat</a>
-        <button data-a="takeover">🙋 Take over</button>
-        <button data-a="release" class="ghost">🤖 Return to agent</button>
-        <button data-a="reminder" class="ghost">🔔 Reminder</button>
-        <button data-a="voice" class="ghost">📞 Voice call</button>
-        <button data-a="writeHeld" hidden>✔ Write held outcome</button>
-        <button data-a="correct" class="ghost" hidden title="Fix a wrong reschedule: writes a new re-attempt with a new idempotency key">✎ Correct reschedule</button>
-        <button data-a="close" class="ghost danger">✕ Close</button>
+        <button data-a="takeover" class="primary">Take over chat</button>
+        <button data-a="release">Hand back to bot</button>
+        <button data-a="writeHeld" class="primary" hidden>Approve and save to TMS</button>
+        <details class="menu">
+          <summary>More</summary>
+          <div class="menu-body right">
+            <a data-f="chatLink" target="_blank">Open customer's view</a>
+            <button data-a="reminder">Send a reminder now</button>
+            <button data-a="voice">Call the customer</button>
+            <button data-a="correct" hidden>Fix the booked date or time</button>
+            <button data-a="close" class="danger">Close this chat</button>
+          </div>
+        </details>
       </div>
     </div>
-    <div class="paused-banner" data-f="paused" hidden>⏸ <b>Bot paused.</b> You are handling this chat: no automatic replies, reminders or calls until you click “Return to agent”.</div>
+    <div class="you-banner" data-f="paused" hidden>You're handling this chat. The bot won't reply or send reminders until you hand it back.</div>
     <div class="detail-body">
       <div class="chat-col">
         <div class="chat" data-f="chat"></div>
-        <form class="composer" data-f="composer">
-          <input placeholder="Reply as ops (takes over from the agent)…" maxlength="1000">
-          <button>Send</button>
-        </form>
         <div class="voice-box" data-f="voiceBox" hidden>
           <div><b>Voice call</b> <span data-f="voiceMode"></span></div>
           <p data-f="voiceScript"></p>
           <div class="keypad">
-            <button data-a="play" class="ghost">▶ Play script</button>
+            <button data-a="play">Play the message</button>
             <span>Customer pressed:</span>
-            <button data-digit="1">1 · tomorrow</button><button data-digit="2">2 · human</button><button data-digit="3">3 · return</button>
+            <button data-digit="1">1 (deliver next day)</button><button data-digit="2">2 (talk to a person)</button><button data-digit="3">3 (return it)</button>
           </div>
         </div>
+        <form class="composer" data-f="composer">
+          <input placeholder="Write to the customer…" maxlength="1000">
+          <button class="primary">Send</button>
+        </form>
       </div>
-      <div class="side-col">
-        <div class="tabs"><button data-tab="timeline" class="on">Timeline</button><button data-tab="shipment">Shipment &amp; outcome</button><button data-tab="writes">TMS writes</button></div>
-        <div class="tab-body" data-f="tabBody"></div>
-      </div>
+      <aside class="side" data-f="side"></aside>
     </div>
   </template>
 
