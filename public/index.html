@@ -13,6 +13,7 @@
       <div class="status-line" id="statusLine">Connecting…</div>
     </div>
     <div class="top-actions">
+      <button id="btnHelp" class="link">How this works</button>
       <button id="btnStart" class="primary">Message next 5 customers</button>
       <details class="menu">
         <summary>More</summary>
@@ -47,7 +48,7 @@
         <button data-view="all">All <span></span></button>
       </div>
       <div class="search">
-        <input id="fQ" placeholder="Search by AWB or name">
+        <input id="fQ" placeholder="Name or tracking no.">
         <details class="filters">
           <summary>Filter</summary>
           <div class="filter-body">
@@ -57,17 +58,27 @@
           </div>
         </details>
       </div>
+      <p class="tab-hint" id="tabHint"></p>
       <div class="list" id="list"></div>
       <div class="queue" id="queue"></div>
     </section>
 
     <section class="detail" id="detail">
-      <div class="placeholder" id="placeholder">
-        <h2>Pick a customer on the left</h2>
-        <p>You'll see the chat, what the bot did, and the delivery details. You can take over the chat at any time.</p>
-      </div>
+      <div class="placeholder" id="placeholder"></div>
     </section>
   </main>
+
+  <!-- Shown when no chat is open. -->
+  <template id="welcomeTpl">
+    <h2>How the rescue desk works</h2>
+    <p class="lead">When a courier can't deliver a cash-on-delivery parcel, the bot messages the customer on WhatsApp and sorts it out. You only step in when it asks for help.</p>
+    <ol class="how">
+      <li><b>Message customers.</b> Click <i>Message next 5 customers</i>. The bot writes to each one in their language: English, Hindi, Hinglish or Tamil.</li>
+      <li><b>The bot sorts it out.</b> It books a new delivery day, fixes the address, switches to online payment or arranges a return, and saves it in Dellivery's system. It always asks the customer to confirm first.</li>
+      <li><b>You handle the rest.</b> Chats that need a person show up under <i>Needs you</i>. Open one, read the chat, and reply. The bot stays quiet while you do.</li>
+    </ol>
+    <div class="try" data-f="try"></div>
+  </template>
 
   <template id="detailTpl">
     <div class="detail-head">
@@ -76,13 +87,13 @@
         <div class="sub" data-f="sub"></div>
       </div>
       <div class="detail-actions">
+        <a data-f="chatLink2" class="btn" target="_blank" title="Opens the chat as the customer sees it on their phone. You can type as the customer there.">Customer's view ↗</a>
         <button data-a="takeover" class="primary">Take over chat</button>
         <button data-a="release">Hand back to bot</button>
         <button data-a="writeHeld" class="primary" hidden>Approve and save to TMS</button>
         <details class="menu">
           <summary>More</summary>
           <div class="menu-body right">
-            <a data-f="chatLink" target="_blank">Open customer's view</a>
             <button data-a="reminder">Send a reminder now</button>
             <button data-a="voice">Call the customer</button>
             <button data-a="correct" hidden>Fix the booked date or time</button>
@@ -91,6 +102,14 @@
         </details>
       </div>
     </div>
+    <form class="fix-form" data-f="fixForm" hidden>
+      <b>Fix the booking</b>
+      <label>Day <select name="date"></select></label>
+      <label>Time <select name="slot"><option value="MORNING">Morning (9 to 12)</option><option value="AFTERNOON">Afternoon (12 to 4)</option><option value="EVENING">Evening (4 to 8)</option></select></label>
+      <button class="primary">Save new booking</button>
+      <button type="button" data-a="fixCancel">Cancel</button>
+      <span class="small">This saves the new day in the TMS and sends the customer the new booking.</span>
+    </form>
     <div class="you-banner" data-f="paused" hidden>You're handling this chat. The bot won't reply or send reminders until you hand it back.</div>
     <div class="detail-body">
       <div class="chat-col">

@@ -99,6 +99,7 @@ document.addEventListener('click', (e) => { if (!e.target.closest('details')) cl
 let selectedId = null;
 let lastDetail = null;
 let view = 'needs';
+let viewChosen = false; // until someone clicks a tab, open the first tab that has chats in it
 let rows = [];
 
 // ---------- top: status line and summary ----------
@@ -164,8 +165,16 @@ async function loadList() {
   rows = await api(`/conversations?${params}`);
   renderList();
 }
+const TAB_HINT = {
+  needs: 'Chats where the bot asked for a person, or the customer agreed to something you need to approve.',
+  open: 'The bot is talking to these customers. Nothing for you to do unless you want to step in.',
+  done: 'Sorted out: delivery booked, address fixed, paying online, sent back, or closed.',
+  all: 'Every chat, newest first.',
+};
 function renderList() {
   const groups = { needs: rows.filter(needsYou), open: rows.filter((c) => !isDone(c) && !needsYou(c)), done: rows.filter(isDone), all: rows };
+  if (!viewChosen && !groups[view].length) view = ['needs', 'open', 'done'].find((v) => groups[v].length) || 'all';
+  $('#tabHint').textContent = TAB_HINT[view];
   document.querySelectorAll('#tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.view === view);
     b.querySelector('span').textContent = groups[b.dataset.view].length || '';
@@ -180,6 +189,7 @@ function renderList() {
       <div class="meta">${esc(c.brand)} · ${esc(REASON[c.reason] || c.reason)} · ${esc(LANG[c.language] || c.language)}</div>
     </div>`;
   }).join('') : `<p class="empty">${emptyText[view]}</p>`;
+  if (!selectedId) renderWelcome();
 }
 
 // ---------- one chat ----------
@@ -244,7 +254,7 @@ function renderDetail(d, { keepScroll = false } = {}) {
   const [stateText] = stateOf(d);
   $('[data-f=title]', root).textContent = d.customer;
   $('[data-f=sub]', root).textContent = `${stateText} · ${d.brand} · ${LANG[d.language] || d.language} · ${d.phone}`;
-  $('[data-f=chatLink]', root).href = `/chat/${encodeURIComponent(d.id)}`;
+  $('[data-f=chatLink2]', root).href = `/chat/${encodeURIComponent(d.id)}`;
   const open = ['active', 'needs_human'].includes(d.status);
   $('[data-a=takeover]', root).hidden = d.mode === 'human' || !open;
   $('[data-a=release]', root).hidden = d.mode !== 'human';
@@ -292,14 +302,21 @@ function bindDetail(root) {
           break;
         }
         case 'correct': {
-          const o = lastDetail.outcome;
-          const date = prompt('Correct delivery date (YYYY-MM-DD). The TMS takes today to 3 days ahead, not Sundays.', o.date);
-          if (!date) break;
-          const slot = (prompt('Time: morning, afternoon or evening', (o.slot || 'morning').toLowerCase()) || 'morning').toUpperCase();
-          await api(`/conversations/${id}/resolve`, { method: 'POST', body: { type: 'reschedule', date, slot, correction: true } });
-          toast('Booking corrected');
-          break;
+          // A small form instead of pop-ups: the days the TMS accepts (today to +3, no Sunday).
+          const form = $('[data-f=fixForm]', root);
+          const days = [];
+          for (let i = 0; i <= 3; i++) {
+            const dt = new Date(); dt.setDate(dt.getDate() + i);
+            if (dt.getDay() === 0) continue;
+            const ymd = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            days.push(`<option value="${ymd}" ${ymd === lastDetail.outcome.date ? 'selected' : ''}>${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day(ymd)} (${day(ymd)})</option>`);
+          }
+          form.elements.date.innerHTML = days.join('');
+          if (lastDetail.outcome.slot) form.elements.slot.value = lastDetail.outcome.slot;
+          form.hidden = false;
+          return;
         }
+        case 'fixCancel': $('[data-f=fixForm]', root).hidden = true; return;
         case 'reminder': await api(`/conversations/${id}/reminder`, { method: 'POST' }); toast('Reminder sent'); break;
         case 'close': if (confirm('Close this chat? The bot will stop messaging this customer.')) await api(`/conversations/${id}/close`, { method: 'POST' }); break;
         case 'voice': {
@@ -328,6 +345,16 @@ function bindDetail(root) {
     refreshDetail();
     loadList();
   });
+  $('[data-f=fixForm]', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    await busy(f.querySelector('button.primary'), async () => {
+      await api(`/conversations/${selectedId}/resolve`, { method: 'POST', body: { type: 'reschedule', date: f.elements.date.value, slot: f.elements.slot.value, correction: true } });
+      f.hidden = true;
+      toast('New booking saved in the TMS and sent to the customer');
+    });
+    refreshDetail();
+  });
   $('[data-f=composer]', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = e.target.querySelector('input');
@@ -344,28 +371,61 @@ async function refreshDetail(opts) {
   renderDetail(lastDetail, opts);
 }
 
+// ---------- welcome (no chat open) ----------
+function renderWelcome() {
+  const root = $('#detail');
+  if (!root.querySelector('.welcome')) {
+    root.innerHTML = '<div class="placeholder welcome"></div>';
+    root.dataset.id = '';
+    $('.welcome', root).append($('#welcomeTpl').content.cloneNode(true));
+  }
+  const first = rows.find(needsYou) || rows.find((c) => !isDone(c)) || rows[0];
+  $('[data-f=try]', root).innerHTML = first
+    ? `<p>Try it: open <a href="#" data-open="${esc(first.id)}">${esc(first.customer)}'s chat</a>, then click <i>Customer's view</i> to reply as the customer and watch the bot answer.</p>`
+    : '<button class="primary big" data-start>Message 5 customers to start</button>';
+}
+function openChat(id) {
+  selectedId = id;
+  document.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', r.dataset.id === id));
+  refreshDetail();
+}
+$('#detail').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) { e.preventDefault(); openChat(open.dataset.open); }
+  const start = e.target.closest('[data-start]');
+  if (start) busy(start, () => new Promise((done) => { $('#btnStart').click(); const t = setInterval(() => { if (!$('#btnStart').disabled) { clearInterval(t); done(); } }, 200); }), 'Messaging customers…');
+});
+$('#btnHelp').onclick = () => { selectedId = null; lastDetail = null; document.querySelectorAll('.row.sel').forEach((r) => r.classList.remove('sel')); renderWelcome(); };
+
+/** Runs an action with its button disabled, so a double click doesn't do it twice. */
+async function busy(btn, fn, label = 'Working…') {
+  if (btn.disabled) return;
+  const text = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = label;
+  try { await fn(); } catch (err) { toast(err.message); } finally { btn.disabled = false; btn.textContent = text; }
+}
+
 // ---------- events ----------
 $('#list').addEventListener('click', (e) => {
   const row = e.target.closest('.row');
   if (!row) return;
-  selectedId = row.dataset.id;
-  document.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', r === row));
-  refreshDetail();
+  openChat(row.dataset.id);
 });
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b) { view = b.dataset.view; renderList(); }
+  if (b) { view = b.dataset.view; viewChosen = true; renderList(); }
 });
 for (const id of ['#fQ', '#fReason', '#fLang', '#fBrand']) $(id).addEventListener('input', loadList);
-$('#btnStart').onclick = async () => {
+$('#btnStart').onclick = () => busy($('#btnStart'), async () => {
   const r = await api('/ingest/start', { method: 'POST', body: { count: 5 } });
-  toast(r.started.length ? `Messaged ${r.started.length} customers` : 'No new failed deliveries to message');
-  view = 'open';
-  loadList(); loadMetrics();
-};
+  toast(r.started.length ? `Messaged ${r.started.length} customers. Opening the first one.` : 'No new failed deliveries to message. Try More → Check the TMS.');
+  if (r.started.length) { view = 'open'; viewChosen = true; selectedId = r.started[0]; }
+  await loadList(); loadMetrics(); refreshDetail();
+}, 'Messaging customers…');
 $('#btnPoll').onclick = async () => {
   closeMenus();
-  toast('Checking the TMS…');
+  toast('Checking the TMS. This can take a minute…');
   const r = await api('/ingest/poll', { method: 'POST' });
   toast(`${r.added} new failed deliveries found`);
   loadMetrics();
