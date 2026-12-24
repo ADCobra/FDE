@@ -55,8 +55,9 @@ export class TmsClient {
   }
 
   // One HTTP attempt. Returns parsed JSON for 2xx, throws TmsError otherwise.
-  async sendOnce(method, path, { body, headers = {}, query } = {}) {
-    await this.limiter.acquire(this.apiKey);
+  async sendOnce(method, path, { body, headers = {}, query, background = false } = {}) {
+    // Background reads leave a third of the per-minute budget free for people.
+    await this.limiter.acquire(this.apiKey, { reserve: background ? Math.ceil(this.limiter.limit / 3) : 0 });
     const url = new URL(this.baseUrl + path);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null) url.searchParams.set(k, v);
     this.stats.requests++;
@@ -119,10 +120,10 @@ export class TmsClient {
 
   // Walks every page of a list endpoint. The sandbox uses ?page=&per_page= (max 50)
   // and returns { data, next_page }, with next_page null on the last page.
-  async *paginate(path, { perPage = 50, query = {}, maxPages = Infinity } = {}) {
+  async *paginate(path, { perPage = 50, query = {}, maxPages = Infinity, background = false } = {}) {
     let page = 1;
     for (let n = 0; n < maxPages && page; n++) {
-      const body = await this.request('GET', path, { query: { ...query, page, per_page: perPage } });
+      const body = await this.request('GET', path, { query: { ...query, page, per_page: perPage }, background });
       for (const item of body?.data || []) yield item;
       page = body?.next_page || null;
     }

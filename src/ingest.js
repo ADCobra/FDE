@@ -30,7 +30,7 @@ export function createIngestor({ db, orchestrator }) {
     const tms = await client();
     let seen = 0;
     let added = 0;
-    for await (const event of tms.paginate('/v1/ndr', { query: { status: 'open' }, maxPages })) {
+    for await (const event of tms.paginate('/v1/ndr', { query: { status: 'open' }, maxPages, background: true })) {
       seen++;
       if (db.insertNdrEvent(event)) added++;
     }
@@ -65,7 +65,14 @@ export function createIngestor({ db, orchestrator }) {
   return {
     poll, receive, startNext, ownApiKey,
     start() {
-      const run = () => poll().catch((err) => log.warn('poll failed', { error: err.message }));
+      // One poll at a time: with 2,000 open NDRs a full pass takes longer than the
+      // interval, and overlapping passes would eat the whole rate limit.
+      let running = false;
+      const run = async () => {
+        if (running) return;
+        running = true;
+        try { await poll(); } catch (err) { log.warn('poll failed', { error: err.message }); } finally { running = false; }
+      };
       run();
       timer = setInterval(run, config.tms.pollIntervalMs);
       timer.unref?.();

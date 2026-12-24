@@ -23,6 +23,18 @@ test('limiter never lets more than `limit` calls through in a window', async () 
   assert.ok(waits.every((w) => w >= 1000));
 });
 
+test('background calls leave room for people (reserve)', async () => {
+  let clock = 0;
+  const limiter = new SlidingWindowLimiter({ limit: 3, windowMs: 1000, now: () => clock, sleep: async (ms) => { clock += ms; } });
+  await limiter.acquire('k', { reserve: 1 });
+  await limiter.acquire('k', { reserve: 1 });
+  await limiter.acquire('k', { reserve: 1 }); // a third background call has to wait for the window
+  assert.ok(clock >= 1000);
+  const before = clock;
+  await limiter.acquire('k'); // a person's call goes straight through
+  assert.equal(clock, before);
+});
+
 test('reads retry through random 500s and still return data', async () => {
   const tms = await startMockTms({ errorRate: 0.5, random: seq([0.1, 0.1, 0.9]) });
   const client = new TmsClient({ baseUrl: tms.baseUrl, apiKey: tms.apiKey, limiter: freeLimiter(), sleep: fastSleep });
