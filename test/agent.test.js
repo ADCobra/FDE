@@ -17,7 +17,8 @@ before(async () => {
   config.tms.baseUrl = tms.baseUrl;
   config.evalHooksEnabled = true;
   db = openDb();
-  ctx = createApp({ db, tmsOptions: { limiter: new SlidingWindowLimiter({ limit: 1e6 }), sleep: fastSleep, maxRetries: 10 } });
+  // opsPassword '': the console is open in these tests, whatever .env says (the login has its own test).
+  ctx = createApp({ db, opsPassword: '', tmsOptions: { limiter: new SlidingWindowLimiter({ limit: 1e6 }), sleep: fastSleep, maxRetries: 10 } });
   server = await new Promise((r) => { const s = ctx.app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}`;
 });

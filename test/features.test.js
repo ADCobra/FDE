@@ -27,7 +27,8 @@ before(async () => {
   db = openDb();
   // A fake "speech to text" so the voice-note test needs no API key.
   const transcribe = async ({ audio }) => ({ text: Buffer.from(audio, 'base64').toString('utf8'), usage: null, model: 'fake' });
-  ctx = createApp({ db, transcribe, tmsOptions: { limiter: new SlidingWindowLimiter({ limit: 1e6 }), sleep: fastSleep } });
+  // opsPassword '': the console is open in these tests, whatever .env says (the login has its own test).
+  ctx = createApp({ db, opsPassword: '', transcribe, tmsOptions: { limiter: new SlidingWindowLimiter({ limit: 1e6 }), sleep: fastSleep } });
   server = await new Promise((r) => { const s = ctx.app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
