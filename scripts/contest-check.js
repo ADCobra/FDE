@@ -72,11 +72,16 @@ function checkTms(gold, before, after, today) {
   }
 }
 
+// Made-up names, so the chats read naturally in the console afterwards.
+const NAMES = ['Asha Verma', 'Rahul Gupta', 'Priya Iyer', 'Arjun Nair', 'Meena Kumari', 'Vikram Singh', 'Lakshmi Raman', 'Imran Khan', 'Divya Menon', 'Suresh Patil'];
+let played = 0;
+
 async function playOne(c, apiKey, today) {
   const tms = tmsClientFor(apiKey, { baseUrl: TMS });
+  const customerName = NAMES[played++ % NAMES.length];
   // Like the TMS profile: Hinglish and Tanglish customers have no language set; the bot must notice.
   const profileLanguage = ['hinglish', 'tanglish'].includes(c.language) ? undefined : c.language;
-  const ndr = await tms.request('POST', '/v1/sandbox/ndr', { body: { reason_code: c.reason_code, language: profileLanguage, customer_name: 'Test Customer' } });
+  const ndr = await tms.request('POST', '/v1/sandbox/ndr', { body: { reason_code: c.reason_code, language: profileLanguage, customer_name: customerName } });
   const before = await tms.getShipment(ndr.awb);
   const start = await post('/api/eval/conversations', { awb: ndr.awb, tms_api_key: apiKey });
   const latencies = [start.ms];
