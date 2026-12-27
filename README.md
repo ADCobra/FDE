@@ -5,6 +5,21 @@ An AI agent that saves failed cash-on-delivery shipments. When a delivery fails 
 - Discovery note: [docs/discovery.md](docs/discovery.md)
 - Architecture: [docs/architecture.md](docs/architecture.md)
 
+## What it looks like
+
+| | |
+|---|---|
+| ![Ops console: today's numbers, the desk of chats and one chat open](docs/screenshots/1-console-desk.jpg) | ![A finished chat with the delivery details and every step on the timeline](docs/screenshots/2-console-chat-details.jpg) |
+| **Ops console.** Today's numbers on top, then the desk: who needs a person, who is talking to the bot, who is done. | **One chat.** What the customer said, what the bot did, the delivery, and every step saved in the TMS. |
+| ![All the numbers: saved per day, by failure reason, by seller](docs/screenshots/3-console-numbers.jpg) | ![The customer's chat in Hindi with one-tap buttons for the time of day](docs/screenshots/4-customer-chat-one-tap.jpg) |
+| **All the numbers.** Rescued %, cost per rescue, writes checked after a lost reply, by reason and by seller. | **What the customer sees.** Here in Hindi: one tap for the day, one for the time, one for YES. |
+| ![The customer's chat on a phone](docs/screenshots/5-customer-chat-phone.jpg) | ![Seller settings: assistant's name, tone and sign-off](docs/screenshots/6-seller-settings.jpg) |
+| **On a phone.** The same chat fills the screen. | **Seller settings.** Each seller picks the assistant's name, tone and sign-off. |
+| ![Test pay page](docs/screenshots/7-test-pay-page.png) | ![Console sign-in](docs/screenshots/8-console-login.jpg) |
+| **Pay online (test).** Opens only from the private link in a chat where the customer chose to pay online. | **Sign-in.** The console needs the team password; customers never see it. |
+
+The look (cream paper, deep green, a lilac main button, serif headlines) lives in one file, [public/assets/theme.css](public/assets/theme.css), shared by all four screens.
+
 ## Quick start (local)
 
 Requires Node.js 22.13 or newer (uses the built-in `node:sqlite`).
@@ -21,7 +36,7 @@ npm run dev
 
 Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack. It keeps its own database file (`data/app-local-tms.db`), so its test chats never mix with the sandbox's.
 
-To turn on the LLM, set `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) or `ANTHROPIC_API_KEY` in `.env`. With both set, Gemini is used unless `LLM_PROVIDER=anthropic`. Without a key, the rule-based understanding is used and everything still works. The default Gemini model is `gemini-3.5-flash-lite`; change it with `GEMINI_MODEL`.
+To turn on the LLM, set `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) or `ANTHROPIC_API_KEY` in `.env`. With both set, Gemini is used unless `LLM_PROVIDER=anthropic`. Without a key, the rule-based understanding is used and everything still works. The default Gemini model is `gemini-3.5-flash-lite`; change it with `GEMINI_MODEL`. If its free daily allowance runs out, the next model in `GEMINI_FALLBACK_MODELS` answers (default `gemini-3.1-flash-lite`), and if all of them are out, the rules carry on alone.
 
 ## Test hooks (for the automated contest tests)
 
@@ -64,19 +79,31 @@ The second call returns only after the agent has finished acting, including the 
 | Location pin | `src/agent/geo.js` | The pin is checked against the pincode's area (35 km); far pins ask for the new address; the map link goes to the courier |
 | Doorstep photo | `src/routes/chat.js` | JPEG/PNG only (checked by their first bytes), up to 3 MB, link sent to the courier |
 | Courier notes | `nlu.extractCourierNote` | "call before coming", "guard ko de dena", "watchman kitta kudunga" are kept and sent with the re-attempt |
-| Pay-now link | `public/pay/`, `src/routes/pay.js` | A test checkout (no money moves) that marks the chat paid |
+| Pay-now link | `public/pay/`, `src/routes/pay.js` | A test checkout (no money moves) that marks the chat paid. The link carries the chat's random id, not the tracking number, and opens only for a customer who chose to pay online |
 | Quiet hours | `config.quietHours`, `scheduler.js` | Chats we start ourselves wait from 10 PM to 8 AM IST (`QUIET_HOURS=off` to turn off). Trade-off: the brief wants contact within 30 minutes, so the window is kept short |
 | A/B test | `src/agent/experiments.js` | Plain opening vs "please reply soon"; 50/50 until each has 30 chats, then the better one gets 90%. Contest test chats always get the plain one |
 | Brand voice | Console → More → Seller settings | Assistant's name, friendly or formal tone, sign-off, per seller |
 | Weekly report | `src/reports.js` | Per-seller page, and `.eml` files in `data/outbox/` every Monday 9 AM (sending needs an email provider) |
 | Feedback | `orchestrator.execute` | "Was this chat helpful? 👍/👎" after a rescue; the score shows in the console |
-| Offered days | `orchestrator.offerDays` | The two nearest days the TMS accepts, as "Reply 1 or 2" and as buttons |
+| Offered days | `orchestrator.offerDays`, `src/routes/chat.js` | The two nearest days the TMS accepts, as "Reply 1 or 2" and as buttons; then buttons for the time of day (in the customer's language) and for YES |
 | Delivery-day follow-up | `scheduler.js`, `ingest.isRepeatFailure` | A reminder on the morning of the delivery; if that try fails too, a new chat starts by itself |
 | More languages | `src/agent/templates-indic.js`, `language.js` | Bengali, Telugu, Marathi, Kannada (wording translated once with Gemini by `scripts/translate-templates.js` and committed; Marathi is told from Hindi by common Marathi words) |
 | Console login | `src/auth.js`, `public/login.html` | Signed cookie, 12 hours; 10 wrong tries a minute per address; customer chat and contest hooks stay open |
 | Charts | `public/console/console.js` | Saved per day, by failure reason, by seller (plain SVG, hover for numbers) |
 | Unseen test set | `eval/unseen.json` | 100 new messy chats; first run kept as it was |
 | Load test | `scripts/load-test.js` | 1,000 chats at once |
+
+### Found and fixed in the final check (27 Dec)
+
+| What | Where | How |
+|---|---|---|
+| A customer messaged twice | `db.claimNdrEvent`, `src/ingest.js` | Two "Message next customers" clicks at the same moment could both pick the same failed delivery. Each one is now claimed before its first message; a test clicks twice at once |
+| Pay page open to anyone | `src/routes/pay.js` | It used to open for any tracking number. Now it needs the chat's private link (see Pay-now link) |
+| Backup AI model | `src/agent/llm.js` | Found when the free Gemini allowance ran out during testing: the next model now answers within the same reply |
+| Fewer TMS calls | `src/agent/pincode.js`, `orchestrator.startFromTms` | Pincode answers are kept for 6 hours, and the shipment and its failed attempt are fetched together, which leaves more of each key's 30 calls a minute for the work that matters |
+| One-tap answers | `src/routes/chat.js` | Buttons for the day, the time of day and YES, in all nine languages |
+| New look | `public/assets/theme.css` and the four pages | Console, customer chat, sign-in and pay page redesigned and checked on a computer and a phone |
+| Deploy file | `render.yaml` | It pointed at an old TMS address that no longer answers; now the live sandbox |
 
 ## Tests and eval
 
@@ -91,7 +118,7 @@ npm run contest-check -- --app http://localhost:3000   # the judges' way: only t
 ```
 
 Results (copies of each report are in [eval/results/](eval/results/)):
-- **Judge-style check on the hosted sandbox** (27 Dec): 279 pack chats (every one with customer replies) played only through the two test hooks with fresh sandbox keys, and judged only by the shipment the TMS shows afterwards: **279 of 279 right**. Hindi and Tamil customers got every reply in their own script (106 chats). A call usually answers in about 2 s; the slowest waited up to 44 s because the checker's own TMS calls share the 30-a-minute limit of each key, and we wait when the TMS asks rather than answer before the write lands.
+- **Judge-style check on the hosted sandbox** (27 Dec): 279 pack chats (every one with customer replies) played only through the two test hooks with fresh sandbox keys, and judged only by the shipment the TMS shows afterwards: **279 of 279 right**. The same check on the local copy: 90 of 90, and 20 of 20 on a clean copy of the repo started the way the Docker image starts it. Hindi and Tamil customers got every reply in their own script (106 chats). A call usually answers in about 2 s; the slowest waited up to 44 s because the checker's own TMS calls share the 30-a-minute limit of each key, and we wait when the TMS asks rather than answer before the write lands.
 - **Hosted sandbox, rules only** (22 Dec, and again on 27 Dec): 100% outcome accuracy, 100% TMS state consistent (224 write-backs, no double re-attempt).
 - **Local sandbox copy with chaos** (10% 500s, 30% of write responses lost): 100% accuracy; 63 lost responses reconciled by read-back, no double booking.
 - **With Gemini** (`gemini-3.5-flash-lite`): 100% accuracy, 302 LLM calls for ₹1.99 in total.
@@ -110,11 +137,13 @@ Results (copies of each report are in [eval/results/](eval/results/)):
 
 ## Configuration
 
-See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `HANDOFF_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`, `OPS_PASSWORD`, `QUIET_HOURS`, `AB_TEST`, `DAY_REMINDER_HOUR`, `UPLOAD_DIR`, `OUTBOX_DIR`.
+See [.env.example](.env.example). Key values: `PUBLIC_URL`, `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `HANDOFF_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`, `OPS_PASSWORD`, `QUIET_HOURS`, `AB_TEST`, `DAY_REMINDER_HOUR`, `UPLOAD_DIR`, `OUTBOX_DIR`.
 
 ## Deploy
 
-A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → this repo, then set `PUBLIC_URL`, `GEMINI_API_KEY` and (optionally) `TMS_API_KEY`. Note: SQLite lives on the container's disk, so data resets on redeploy unless a persistent disk is attached.
+A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → this repo. Render then asks for `PUBLIC_URL` (the service's own address), `OPS_PASSWORD` (the console password), `GEMINI_API_KEY` and, optionally, `TMS_API_KEY`; the test hooks are already on (`ENABLE_EVAL_HOOKS=true`). Check it with `GET /health`.
+
+Render's free plan sleeps after 15 minutes without visitors (the next visit waits about a minute) and forgets the SQLite database when it sleeps. For judging, use a paid plan with a disk: `render.yaml` has the lines ready to uncomment.
 
 ## Data
 
