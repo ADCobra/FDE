@@ -46,7 +46,7 @@ export function createApp({ db, tmsOptions = {}, now, opsPassword = config.ops.p
   app.use(express.static(pub, { index: false }));
   app.get('/chat/:id', (req, res) => res.sendFile(path.join(pub, 'chat', 'index.html')));
   // Test checkout for the pay-now link (idea 5). No real payment provider is connected.
-  app.get('/pay/:awb', (req, res) => res.sendFile(path.join(pub, 'pay', 'index.html')));
+  app.get('/pay/:id', (req, res) => res.sendFile(path.join(pub, 'pay', 'index.html')));
 
   app.use((err, req, res, next) => {
     log.error('request failed', { path: req.path, error: err.message });

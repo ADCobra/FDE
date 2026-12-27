@@ -136,10 +136,15 @@ test('pay-now test link: the page marks the order paid and the chat says so', as
   const conv = await startChat(awb);
   await say(conv.id, '3');
   const done = await say(conv.id, 'yes');
-  assert.match(done, new RegExp(`/pay/${awb}`));
-  const info = await (await fetch(`${base}/api/pay/${awb}`)).json();
+  assert.match(done, new RegExp(`/pay/${conv.id}`)); // the chat's random id, not the tracking number
+  const info = await (await fetch(`${base}/api/pay/${conv.id}`)).json();
   assert.equal(info.paid, false);
-  await post(`/api/pay/${awb}`, {});
+  assert.equal(info.awb, awb);
+  // A tracking number, or a chat that didn't choose to pay online, has no pay page.
+  assert.equal((await fetch(`${base}/api/pay/${awb}`)).status, 404);
+  const other = await startChat(awbWithReason('CUSTOMER_NOT_REACHABLE', 200, 9));
+  assert.equal((await post(`/api/pay/${other.id}`, {})).status, 404);
+  await post(`/api/pay/${conv.id}`, {});
   assert.ok(db.getConversation(conv.id).paid_at);
   assert.match(db.getMessages(conv.id).at(-1).text, /received ✅ \(test payment\)/);
 });

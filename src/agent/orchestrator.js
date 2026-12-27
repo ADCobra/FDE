@@ -64,8 +64,9 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       awb: s.awb,
       amount: s.codAmount,
       // Our test checkout page (idea 5). The TMS's own link (s.paymentLink) is kept on the
-      // timeline; with a real payment provider this would be that provider's page.
-      payLink: `${config.publicUrl}/pay/${encodeURIComponent(s.awb)}`,
+      // timeline; with a real payment provider this would be that provider's page. The link
+      // carries the chat's random id, not the tracking number (that is printed on the parcel).
+      payLink: `${config.publicUrl}/pay/${encodeURIComponent(conv.id)}`,
       menu: renderMenu(conv.language, brand.allowed_actions),
       botName: brand.bot_name || '',
       ...extra,
