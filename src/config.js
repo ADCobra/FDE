@@ -41,6 +41,8 @@ export const config = {
     model: env.LLM_MODEL || 'claude-opus-5-5',
     geminiApiKey: env.GEMINI_API_KEY || '',
     geminiModel: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    // Asked in order when the main model is out of its daily free allowance or busy.
+    geminiFallbackModels: (env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.1-flash-lite').split(',').map((m) => m.trim()).filter(Boolean),
     // USD per million tokens, used for the ₹ cost-per-rescue metric.
     prices: {
       'claude-opus-5-5': { input: 4, output: 20 },

@@ -37,3 +37,34 @@ test('with a demo number set, the call goes there, not to the customer', async (
     Object.assign(config.twilio, saved);
   }
 });
+
+test('Gemini allowance used up: the next model answers, and the tired one rests until Google says', async () => {
+  const { transcribeAudio, geminiModels } = await import('../src/agent/llm.js');
+  const saved = { ...config.llm };
+  const savedDisabled = process.env.LLM_DISABLED;
+  delete process.env.LLM_DISABLED;
+  Object.assign(config.llm, { provider: 'gemini', geminiApiKey: 'test-key', geminiModel: 'main-model', geminiFallbackModels: ['backup-model'] });
+  const asked = [];
+  const fakeFetch = async (url) => {
+    const model = decodeURIComponent(url.split('/models/')[1].split(':')[0]);
+    asked.push(model);
+    if (model === 'main-model') {
+      return { status: 429, ok: false, json: async () => ({ error: { message: 'quota', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '600s' }] } }) };
+    }
+    return { status: 200, ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'kal shaam' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } }) };
+  };
+  try {
+    const first = await transcribeAudio({ audio: 'AAAA' }, fakeFetch);
+    assert.equal(first.text, 'kal shaam');
+    assert.equal(first.model, 'backup-model');
+    assert.deepEqual(asked, ['main-model', 'backup-model']);
+    assert.deepEqual(geminiModels(), ['backup-model']);                        // main model rests…
+    assert.deepEqual(geminiModels(Date.now() + 601_000), ['main-model', 'backup-model']); // …until its allowance is back
+    asked.length = 0;
+    await transcribeAudio({ audio: 'AAAA' }, fakeFetch);
+    assert.deepEqual(asked, ['backup-model']);
+  } finally {
+    Object.assign(config.llm, saved);
+    if (savedDisabled === undefined) delete process.env.LLM_DISABLED; else process.env.LLM_DISABLED = savedDisabled;
+  }
+});

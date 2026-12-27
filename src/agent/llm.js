@@ -109,14 +109,34 @@ async function understandWithClaude(prompt) {
 
 // Gemini via its REST API (no extra dependency). The response is constrained to
 // SCHEMA with responseMimeType + responseJsonSchema, then validated again here.
+// ---------- which Gemini model to ask ----------
+// A free key gets a daily allowance per model (500 requests a day for flash-lite). When a model
+// answers 429 "allowance used up", we leave it alone until Google says it resets and ask the
+// next one in GEMINI_FALLBACK_MODELS. If every model is out or busy, the rules carry on alone.
+const restingUntil = new Map(); // model -> time (ms) when we may ask it again
+export function geminiModels(now = Date.now()) {
+  return [config.llm.geminiModel, ...config.llm.geminiFallbackModels].filter((m, i, all) => all.indexOf(m) === i && !(restingUntil.get(m) > now));
+}
+/** Rests a model for as long as Google's RetryInfo says (an hour if it doesn't say, at most a day). */
+function rest(model, data) {
+  const info = (data?.error?.details || []).find((d) => String(d['@type']).includes('RetryInfo'));
+  const secs = Math.min(parseFloat(info?.retryDelay) || 3600, 86400);
+  restingUntil.set(model, Date.now() + secs * 1000);
+  log.warn('gemini model out of allowance, using the next one', { model, retry_in_s: Math.round(secs) });
+}
+const geminiUrl = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
 async function understandWithGemini(prompt, fetchImpl = globalThis.fetch) {
-  const model = config.llm.geminiModel;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  // One quick retry: Gemini often answers 429/503 "high demand" for a moment.
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const out = await geminiOnce(url, model, prompt, fetchImpl);
-    if (out !== 'retry') return out;
-    if (attempt === 1) await new Promise((r) => setTimeout(r, 800));
+  const started = Date.now();
+  for (const model of geminiModels()) {
+    // One quick retry when a model is busy for a moment (503 "high demand").
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (Date.now() - started > 9_000) return null; // the customer is waiting: let the rules answer
+      const out = await geminiOnce(geminiUrl(model), model, prompt, fetchImpl);
+      if (out === 'next') break;
+      if (out !== 'retry') return out;
+      if (attempt === 1) await new Promise((r) => setTimeout(r, 800));
+    }
   }
   return null;
 }
@@ -139,7 +159,8 @@ async function geminiOnce(url, model, prompt, fetchImpl) {
       signal: AbortSignal.timeout(8_000),
     });
     const data = await res.json();
-    if (res.status === 429 || res.status === 503) { log.warn('gemini busy', { status: res.status }); return 'retry'; }
+    if (res.status === 429) { rest(model, data); return 'next'; }
+    if (res.status === 503) { log.warn('gemini busy', { model, status: res.status }); return 'retry'; }
     if (!res.ok) throw new Error(data?.error?.message || `gemini ${res.status}`);
     const usage = { input_tokens: data.usageMetadata?.promptTokenCount || 0, output_tokens: (data.usageMetadata?.candidatesTokenCount || 0) + (data.usageMetadata?.thoughtsTokenCount || 0) };
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
@@ -206,10 +227,16 @@ export function mergeUnderstanding(rules, llm, today) {
 // Returns { text, usage, model } or null. Needs GEMINI_API_KEY.
 export async function transcribeAudio({ audio, mime = 'audio/wav' }, fetchImpl = globalThis.fetch) {
   if (llmProvider() !== 'gemini') return null;
-  const model = config.llm.geminiModel;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  for (const model of geminiModels()) {
+    const out = await transcribeOnce(model, audio, mime, fetchImpl);
+    if (out !== 'next') return out;
+  }
+  return null;
+}
+
+async function transcribeOnce(model, audio, mime, fetchImpl) {
   try {
-    const res = await fetchImpl(url, {
+    const res = await fetchImpl(geminiUrl(model), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.llm.geminiApiKey },
       body: JSON.stringify({
@@ -225,6 +252,8 @@ export async function transcribeAudio({ audio, mime = 'audio/wav' }, fetchImpl =
       signal: AbortSignal.timeout(20_000),
     });
     const data = await res.json();
+    if (res.status === 429) { rest(model, data); return 'next'; }
+    if (res.status === 503) return 'next'; // busy: try the next model
     if (!res.ok) throw new Error(data?.error?.message || `gemini ${res.status}`);
     const usage = { input_tokens: data.usageMetadata?.promptTokenCount || 0, output_tokens: (data.usageMetadata?.candidatesTokenCount || 0) + (data.usageMetadata?.thoughtsTokenCount || 0) };
     const text = (data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '').trim().slice(0, 1000);
