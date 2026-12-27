@@ -19,6 +19,8 @@ Run `npm run dev`, open http://localhost:3000.
 5. **Human takeover.** Click "Take over chat". A yellow line says you're handling the chat, the chat moves to the *Needs you* tab, and the customer sees "a Dellivery team member has joined". Type a reply. Click "Hand back to bot".
 6. **Kill switch + correction** (the role-play, section 4).
 7. **Eval.** `npm run eval:adversarial` (47 hand-written hard cases) and `npm run eval -- --chaos` (300 conversations with random 500s and lost responses). Show `eval/report.md`: accuracy, TMS consistency, and ₹ cost per rescued shipment.
+8. **The newer extras (2 minutes).** In the customer's view: tap **1 · Mon** (the two nearest days), type `evening, and leave it with the guard`, then `yes`. The confirmation carries "📝 Note for the courier", the seller's sign-off, then "Was this chat helpful? 👍/👎". Send a 📍 location far away (it says how many km from the pincode) and a 📷 photo. In the console: the chat details show the note, the map pin and the photo; **See all numbers** shows the charts and the first-message test; **More → Seller settings** sets the assistant's name and sign-off.
+9. **Unseen test and load test.** `npm run eval:unseen` (100 chats written later; say the first score honestly: 91%) and `npm run load-test` (1,000 chats at once, 0 double bookings, 0 rate-limit refusals).
 
 ---
 
@@ -96,9 +98,12 @@ Good line: "The confirmation step is our seatbelt. The incident is when the cust
 | Gemini flash-lite | Bigger model | Extraction is an easy task. Flash-lite answered reliably on the free tier when bigger models returned "high demand". ₹0.01 of LLM per rescue. |
 | One reminder, one call | More nudges | Customers find repeated pings spammy. STOP is honoured instantly and remembered per phone number. |
 | Confirm before every write | Write on first clear answer | One extra message, but it catches misreads before they reach the courier. |
-| No auth on the console | Roles and SSO | Pilot with one ops team. First thing to add before production. |
+| One shared console password | Roles and SSO | Pilot with one ops team. A signed cookie and a 10-tries-a-minute limit are enough for now; per-person logins next. |
+| Quiet hours 10 PM to 8 AM | Messaging at any hour | Nobody wants a delivery message at midnight. But the brief asks for contact within 30 minutes of the failed attempt, so the window is short, only for chats we start ourselves, and can be turned off. |
+| Translating Bengali, Telugu, Marathi, Kannada once and committing the text | Translating each reply live | Same words every time, no AI cost per message, and a person can check the file. Downside: a native speaker should still review it. |
+| A/B test decided at 30 chats per version | A proper significance test | Simple to explain; with pilot volumes it decides within days. A real rollout would use a significance test and a longer run. |
 
-Not built (and why): payments (we only flip the mode and share a link placeholder), courier dispatch, refunds, console login, real WhatsApp onboarding.
+Not built (and why): real payments (the pay link is a test checkout), sending the weekly emails (they're written to `data/outbox/` for an email provider), courier dispatch, refunds, real WhatsApp onboarding.
 
 ---
 
@@ -145,9 +150,11 @@ Not built (and why): payments (we only flip the mode and share a link placeholde
 ## 8. Numbers to remember
 
 - 18% COD first-attempt failure, ₹150–200 per RTO (we use ₹175).
-- 5 language variants: English, Hindi (Devanagari), Hinglish, Tamil (script), Tanglish.
+- 9 languages: English, Hindi (Devanagari), Hinglish, Tamil (script), Tanglish, plus Bengali, Telugu, Marathi, Kannada.
 - Reschedule window: today to +3 days, never Sunday (the sandbox returns 422 BAD_DATE otherwise). A brand can only shorten it.
 - 300-conversation chaos eval: 99.7% outcome accuracy, 100% TMS consistency, 0 double bookings.
 - Adversarial set: 47 cases, 82% on first run, now 100%.
 - ₹0.19 all-in cost per rescue (₹0.01 of it LLM).
-- 34 automated tests.
+- 56 automated tests.
+- Unseen set: 100 new chats, 91% on the first run with Gemini (87% rules only), 99% now.
+- Load test: 1,000 chats at once, 4,000 requests, 0 failed, 0 double bookings; median reply 1.3 s.

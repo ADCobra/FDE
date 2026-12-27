@@ -43,7 +43,7 @@ The TMS sometimes applies a write and then loses the response. A blind retry wou
 - **Rate limit**: a shared sliding-window limiter per API key keeps us under 30 req/min; 429 `Retry-After` is honoured. Reads retry with exponential backoff and jitter.
 
 ## Data model (SQLite)
-`conversations` (state machine + draft + outcome), `messages` (raw + masked), `timeline` (per AWB), `tms_writes` (idempotency ledger), `ndr_events` (queue), `llm_usage` (₹ cost), `opt_outs` (per phone), `kv`.
+`conversations` (state machine + draft + outcome; also the A/B version, feedback, paid time, a scheduled first-message time and the previous chat for a second failed try), `messages` (raw + masked), `timeline` (per AWB), `tms_writes` (idempotency ledger), `ndr_events` (queue), `llm_usage` (₹ cost), `opt_outs` (per phone), `kv`.
 
 ## Files
 | Path | What it does |
@@ -51,17 +51,24 @@ The TMS sometimes applies a write and then loses the response. A blind retry wou
 | `src/tms/client.js` | HTTP client: limiter, retries, pagination, single-attempt writes |
 | `src/tms/writeback.js` | Idempotent writes with reconciliation |
 | `src/tms/normalize.js` | Maps TMS JSON to the agent's shipment shape |
-| `src/agent/nlu.js` | Rule-based understanding in 5 language variants |
+| `src/agent/nlu.js` | Rule-based understanding in 9 languages, including courier notes |
+| `src/agent/language.js` | Detects the language from the script and common words |
+| `src/agent/templates-indic.js` | Bengali, Telugu, Marathi and Kannada wording (made by `scripts/translate-templates.js`) |
+| `src/agent/geo.js` | Map pin vs pincode area (distance check) |
+| `src/agent/experiments.js` | A/B test of the first message |
 | `src/agent/llm.js` | Claude structured extraction on masked text, cost in ₹ |
 | `src/agent/policy.js` | Deterministic conversation state machine |
 | `src/agent/templates.js` | Every reply in en / hi / hinglish / ta / tanglish |
 | `src/agent/safety.js` | PII masking, STOP, abuse, no-promise guard |
 | `src/agent/pincode.js` | Pincode validity and serviceability |
 | `src/agent/orchestrator.js` | Glue: start, handle message, execute, follow-ups, ops actions |
-| `src/scheduler.js` | One reminder, one voice call, then no_response |
+| `src/scheduler.js` | One reminder, one voice call, then no_response; first messages held by quiet hours; delivery-day reminders; Monday seller emails |
+| `src/reports.js` | Weekly seller report (page and .eml) |
+| `src/auth.js` | Console password, signed cookie, login rate limit |
 | `src/channels/voice.js` | Twilio call with keypad, or simulated |
 | `src/ingest.js` | NDR polling and queue |
 | `src/metrics.js` | Ops metrics and ₹ per rescue |
-| `src/routes/*.js` | Eval hooks, chat, ops API, webhook, voice callback |
+| `src/routes/*.js` | Eval hooks, chat (text, voice, location, photo), ops API, test pay page, webhook, voice callback |
+| `scripts/load-test.js` | 1,000 chats at once; the rate limit on one key |
 | `mock-tms/` | Local TMS with rate limit, 500s, lost responses |
 | `eval/run.js` | Replays sample conversations, checks outcome and TMS state |

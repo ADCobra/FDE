@@ -16,8 +16,8 @@ npm run dev
 ```
 
 `npm run dev` starts the app on port 3000, talking to the hosted **Dellivery TMS sandbox** (`TMS_BASE_URL`, https://d2fx6o52qv8n2b.cloudfront.net). If `TMS_API_KEY` is empty, a sandbox tenant is created with `POST /v1/sandbox/tenants`. Then open:
-- **Ops console**: http://localhost:3000
-- Click **Message next 5 customers**, pick a customer, then **More → Open customer's view** to play the customer.
+- **Ops console**: http://localhost:3000. It asks for a password: set `OPS_PASSWORD` in `.env`, or leave it empty and the app makes one up and prints `Console password: …` when it starts.
+- Click **Message next 5 customers**, pick a customer, then **Customer's view** to play the customer (type, tap a day, send a 🎤 voice note, a 📍 location or a 📷 photo).
 
 Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack.
 
@@ -56,6 +56,28 @@ The second call returns only after the agent has finished acting, including the 
 | Bonus: pincode | `src/agent/pincode.js` | Format, zone, serviceability via TMS with a local fallback |
 | Bonus: scripts | `src/agent/templates.js` | Hindi in Devanagari and Tamil in Tamil script |
 
+### Added after the first version (17 improvements)
+
+| What | Where | How |
+|---|---|---|
+| Voice notes | `public/chat/`, `src/routes/chat.js`, `llm.transcribeAudio` | The chat page records, turns it into 16 kHz WAV, Gemini writes down the words, the bot treats them like a typed message |
+| Location pin | `src/agent/geo.js` | The pin is checked against the pincode's area (35 km); far pins ask for the new address; the map link goes to the courier |
+| Doorstep photo | `src/routes/chat.js` | JPEG/PNG only (checked by their first bytes), up to 3 MB, link sent to the courier |
+| Courier notes | `nlu.extractCourierNote` | "call before coming", "guard ko de dena", "watchman kitta kudunga" are kept and sent with the re-attempt |
+| Pay-now link | `public/pay/`, `src/routes/pay.js` | A test checkout (no money moves) that marks the chat paid |
+| Quiet hours | `config.quietHours`, `scheduler.js` | Chats we start ourselves wait from 10 PM to 8 AM IST (`QUIET_HOURS=off` to turn off). Trade-off: the brief wants contact within 30 minutes, so the window is kept short |
+| A/B test | `src/agent/experiments.js` | Plain opening vs "please reply soon"; 50/50 until each has 30 chats, then the better one gets 90%. Contest test chats always get the plain one |
+| Brand voice | Console → More → Seller settings | Assistant's name, friendly or formal tone, sign-off, per seller |
+| Weekly report | `src/reports.js` | Per-seller page, and `.eml` files in `data/outbox/` every Monday 9 AM (sending needs an email provider) |
+| Feedback | `orchestrator.execute` | "Was this chat helpful? 👍/👎" after a rescue; the score shows in the console |
+| Offered days | `orchestrator.offerDays` | The two nearest days the TMS accepts, as "Reply 1 or 2" and as buttons |
+| Delivery-day follow-up | `scheduler.js`, `ingest.isRepeatFailure` | A reminder on the morning of the delivery; if that try fails too, a new chat starts by itself |
+| More languages | `src/agent/templates-indic.js`, `language.js` | Bengali, Telugu, Marathi, Kannada (wording translated once with Gemini by `scripts/translate-templates.js` and committed; Marathi is told from Hindi by common Marathi words) |
+| Console login | `src/auth.js`, `public/login.html` | Signed cookie, 12 hours; 10 wrong tries a minute per address; customer chat and contest hooks stay open |
+| Charts | `public/console/console.js` | Saved per day, by failure reason, by seller (plain SVG, hover for numbers) |
+| Unseen test set | `eval/unseen.json` | 100 new messy chats; first run kept as it was |
+| Load test | `scripts/load-test.js` | 1,000 chats at once |
+
 ## Tests and eval
 
 ```bash
@@ -63,6 +85,8 @@ npm test                         # unit + end-to-end tests (local sandbox copy w
 npm run eval -- --chaos          # the pack's 300 labelled conversations on the local copy, writes eval/report.md
 npm run eval:live -- --keys 10   # the same 300 on the hosted sandbox (fresh tenants), writes eval/report-live.md
 npm run eval:adversarial         # 47 hand-written hard cases, writes eval/report-adversarial.md
+npm run eval:unseen              # 100 fresh messy chats written later, writes eval/report-unseen.md
+npm run load-test                # 1,000 chats at once + the rate limit on one key
 ```
 
 Latest results on the organisers' pilot pack (300 labelled conversations, 22 Dec 2026):
@@ -71,6 +95,8 @@ Latest results on the organisers' pilot pack (300 labelled conversations, 22 Dec
 - **With Gemini** (`gemini-3.5-flash-lite`): 100% accuracy, 302 LLM calls for ₹1.99 in total.
 - The first rules-only run on the pack scored 80% (address lead-ins like "Ghar ka number missing tha.", 5-digit pincodes, Hindi/Tamil off-topic, brush-off abuse). Each miss became a rule and a test.
 - **Adversarial set** (47 hand-written hard cases: changes of mind, vague slots, wrong pincodes, prompt injection, negation): 100%.
+- **Unseen set** (100 new messy chats, 27 Dec 2026, written after everything above and run before any change): **91% first run with Gemini, 87% rules only**. The misses were real (a time correction lost, typos, "yes cancel it", "keep the old address") and three of my own labels contradicted the brief. After the fixes: 99% both ways. One miss left on purpose: a "why didn't the courier call?" question goes to a person. First reports: `eval/report-unseen-llm-first.json`, `eval/report-unseen-rules-first.md`.
+- **Load test** (`docs/load-test-result.txt`): 1,000 customers at once, each double-tapping "yes", with the TMS failing 8% of calls and losing 15% of write replies: 4,000 requests, 0 failed, 1,000 deliveries booked, 0 booked twice, median reply 1.3 s, 95th percentile 2.8 s (rules only; the TMS limit was lifted for this part). On one key with the real 30-call limit (window shrunk to 3 s): 0 refusals from the TMS. The first run found 9 refusals (fixed in the limiter) and 265 connection timeouts from the test opening 1,000 new connections at once (now a pool of 200, like a webhook sender).
 - **₹ cost per rescued shipment**: ₹0.27 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
 
 ## Docs
@@ -82,7 +108,7 @@ Latest results on the organisers' pilot pack (300 labelled conversations, 22 Dec
 
 ## Configuration
 
-See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `HANDOFF_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`.
+See [.env.example](.env.example). Key values: `TMS_BASE_URL`, `TMS_API_KEY`, `ENABLE_EVAL_HOOKS`, `LLM_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`, `REMINDER_AFTER_MS`, `HANDOFF_AFTER_MS`, `VOICE_AFTER_MS`, `TWILIO_*`, `OPS_PASSWORD`, `QUIET_HOURS`, `AB_TEST`, `DAY_REMINDER_HOUR`, `UPLOAD_DIR`, `OUTBOX_DIR`.
 
 ## Deploy
 
