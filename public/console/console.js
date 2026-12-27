@@ -223,13 +223,15 @@ function barChart(items) {
   const rowH = 26;
   const labelW = 150;
   const w = 340;
-  const bars = items.map((it, i) => {
+  // Highest first; the label also says how many chats, so "100%" of 1 chat isn't misleading.
+  const sorted = [...items].sort((a, b) => b.value - a.value);
+  const bars = sorted.map((it, i) => {
     const y = i * rowH;
-    const bw = Math.max(2, (Math.min(100, it.value) / 100) * (w - labelW - 50));
+    const bw = Math.max(2, (Math.min(100, it.value) / 100) * (w - labelW - 95));
     return `<g><title>${esc(it.label)}: ${it.value}% saved (${esc(it.note)})</title>
       <text x="0" y="${y + 17}" class="lbl">${esc(it.label.length > 22 ? `${it.label.slice(0, 21)}…` : it.label)}</text>
       <rect x="${labelW}" y="${y + 6}" width="${bw}" height="14" rx="3" class="bar"/>
-      <text x="${labelW + bw + 6}" y="${y + 17}" class="val">${it.value}%</text>
+      <text x="${labelW + bw + 6}" y="${y + 17}" class="val">${it.value}%<tspan class="lbl"> · ${esc(it.note)}</tspan></text>
       <rect x="0" y="${y}" width="${w}" height="${rowH}" fill="transparent"/></g>`;
   }).join('');
   return `<svg viewBox="0 0 ${w} ${items.length * rowH}" class="chart" role="img" aria-label="Bar chart">${bars}</svg>`;

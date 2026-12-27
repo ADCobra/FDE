@@ -331,7 +331,7 @@ Object.assign(T, {
   },
   // Courier notes (idea 4).
   courier_note_line: {
-    en: '\n📝 Note for the courier: {note}', hinglish: '\n📝 Courier ke liye note: {note}', hi: '\n📝 कूरियर के लिए नोट: {note}', ta: '\n📝 கூரியருக்கான குறிப்பு: {note}', tanglish: '\n📝 Courier-ku note: {note}',
+    en: '📝 Note for the courier: {note}', hinglish: '📝 Courier ke liye note: {note}', hi: '📝 कूरियर के लिए नोट: {note}', ta: '📝 கூரியருக்கான குறிப்பு: {note}', tanglish: '📝 Courier-ku note: {note}',
   },
   note_saved: {
     en: 'Noted 📝 We\'ll pass this to the courier: "{note}"',

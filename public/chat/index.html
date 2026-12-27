@@ -96,7 +96,8 @@
     const offers = document.getElementById('offers');
     const btns = d.suggestions.length ? d.suggestions : d.feedback_open ? ['👍', '👎'] : [];
     offers.hidden = !btns.length;
-    offers.innerHTML = btns.map((t) => `<button>${esc(t)}</button>`).join('');
+    const html = btns.map((t) => `<button>${esc(t)}</button>`).join('');
+    if (offers.innerHTML !== html) offers.innerHTML = html; // only redraw when they change
   }
 
   /** Shows the customer's bubble at once, posts it, then refreshes. */

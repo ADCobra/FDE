@@ -95,7 +95,7 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
       if (day1) text += `\n${render('offer_days', conv.language, { day1: formatDate(day1, conv.language), day2: formatDate(day2, conv.language) })}`;
     }
     const note = conv.draft?.courierNote || conv.outcome?.courierNote;
-    if (note && (key.startsWith('confirm_') || key.startsWith('done_')) && !['confirm_rto', 'done_rto'].includes(key)) text += render('courier_note_line', conv.language, { note });
+    if (note && (key.startsWith('confirm_') || key.startsWith('done_')) && !['confirm_rto', 'done_rto'].includes(key)) text += `\n${render('courier_note_line', conv.language, { note })}`;
     if (brand.sign_off && (key.startsWith('opening_') || key.startsWith('done_'))) text += `\n— ${brand.sign_off}`;
     const { blocked } = guardReply(text, { allowed: key === 'no_promise' });
     if (blocked) {
