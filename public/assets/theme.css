@@ -1,0 +1,79 @@
+/* Shared look for every page: warm cream paper, deep green, one soft lilac for the main
+   button, and a serif for headlines. Each page adds its own layout on top of this file.
+   Fonts come from Google Fonts; without a connection the fallbacks below are used. */
+:root {
+  --cream: #fffcee;        /* page background */
+  --cream-2: #f7f3e1;      /* sunken areas and hover */
+  --sand: #ebe7d2;         /* chips, quiet cards */
+  --paper: #fffef9;        /* raised cards */
+  --ink: #1b1a16;
+  --ink-2: #48463e;        /* secondary text */
+  --muted: #7b786c;
+  --line: rgba(27, 26, 22, 0.12);
+  --line-2: rgba(27, 26, 22, 0.22);
+  --forest: #0e4a3e;       /* brand green, dark panels */
+  --forest-2: #0a3931;
+  --on-forest: #fdf9e6;
+  --mint: #cdf1dc;   --mint-ink: #0b6a4e;
+  --lilac: #e9dbff;  --lilac-ink: #4a2d80;
+  --gold: #ffe3a6;   --gold-ink: #845300;
+  --coral: #ffd5c8;  --coral-ink: #a8361d;
+  --serif: "Instrument Serif", "EB Garamond", Georgia, "Times New Roman", serif;
+  --sans: "Figtree", system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r-xl: 32px; --r-lg: 22px; --r: 16px; --r-sm: 12px;
+  --shadow: 0 1px 0 rgba(27, 26, 22, 0.04), 0 12px 32px -18px rgba(27, 26, 22, 0.28);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--sans); font-size: 15px; line-height: 1.5; background: var(--cream); color: var(--ink); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+a { color: var(--forest); }
+h1, h2, h3 { font-weight: 400; }
+.serif { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; }
+.serif em, h1 em, h2 em { font-style: italic; }
+.eyebrow { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 0.86em; }
+:focus-visible { outline: 3px solid rgba(74, 45, 128, 0.35); outline-offset: 2px; }
+
+/* ---------- buttons ---------- */
+button, .btn { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line-2);
+  border-radius: var(--r-sm); padding: 8px 14px; cursor: pointer; text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease, background 0.12s ease; }
+button:hover, .btn:hover { border-color: var(--ink); }
+button:active, .btn:active { transform: translateY(1px); }
+button:disabled { opacity: 0.55; cursor: progress; transform: none; box-shadow: none; }
+/* The main action on a page: soft lilac with an ink outline that "lifts" on hover. */
+button.primary, .btn.primary { background: var(--lilac); border: 2px solid var(--ink); color: var(--ink); }
+button.primary:hover, .btn.primary:hover { transform: translateY(-1px); box-shadow: 0 3px 0 var(--ink); }
+button.primary:active, .btn.primary:active { transform: translateY(1px); box-shadow: none; }
+button.dark, .btn.dark { background: var(--forest); border-color: var(--forest); color: var(--on-forest); }
+button.dark:hover, .btn.dark:hover { background: var(--forest-2); border-color: var(--forest-2); }
+button.danger { color: var(--coral-ink); }
+button.link { border: 0; background: none; padding: 8px 6px; color: var(--ink-2); font-weight: 600; }
+button.link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+button.big { font-size: 16px; padding: 12px 20px; border-radius: 14px; }
+
+/* ---------- form fields ---------- */
+input, select, textarea { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line-2); border-radius: var(--r-sm); padding: 9px 12px; }
+input::placeholder, textarea::placeholder { color: var(--muted); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(233, 219, 255, 0.9); }
+
+/* ---------- chips (status words) ---------- */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--sand); color: var(--ink-2); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+.chip.ok { background: var(--mint); color: var(--mint-ink); }
+.chip.you { background: var(--gold); color: var(--gold-ink); }
+.chip.bad { background: var(--coral); color: var(--coral-ink); }
+.chip.quiet { background: var(--sand); color: var(--muted); }
+.chip.plain::before { display: none; }
+
+/* ---------- small brand mark ---------- */
+.mark { width: 30px; height: 30px; flex: none; }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 8px); background: var(--ink); color: var(--cream); padding: 11px 18px; border-radius: 14px;
+  opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; font-size: 14px; font-weight: 500; z-index: 50; max-width: min(560px, 92vw); text-align: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

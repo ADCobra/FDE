@@ -4,28 +4,84 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · Dellivery rescue desk</title>
-  <link rel="stylesheet" href="/console/console.css">
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/theme.css">
   <style>
-    .login { max-width: 360px; margin: 12vh auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 26px; }
-    .login h1 { font-size: 20px; margin: 0 0 4px; }
-    .login p { color: var(--muted); margin: 0 0 18px; }
-    .login input { width: 100%; margin-bottom: 12px; }
-    .login button { width: 100%; }
-    .err { color: var(--red); min-height: 1.3em; font-size: 14px; margin: 8px 0 0; }
+    body { min-height: 100vh; display: grid; grid-template-columns: 1.15fr 1fr; }
+    /* left: what this is, on the dark green panel */
+    .story { margin: 14px; border-radius: var(--r-xl); background: var(--forest); color: var(--on-forest); padding: 44px 48px; display: flex; flex-direction: column; gap: 28px; position: relative; overflow: hidden; }
+    .story .eyebrow { color: rgba(253, 249, 230, 0.7); display: flex; align-items: center; gap: 10px; }
+    .story h1 { font-family: var(--serif); font-size: clamp(44px, 5.4vw, 76px); line-height: 0.98; letter-spacing: -0.025em; margin: 0; max-width: 11ch; }
+    .story h1 em { color: var(--lilac); }
+    .story p { font-size: 17px; color: rgba(253, 249, 230, 0.82); max-width: 44ch; margin: 0; }
+    /* a small chat, to show what customers see */
+    .preview { margin-top: auto; display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
+    .b { padding: 9px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.4; width: fit-content; max-width: 92%; opacity: 0; transform: translateY(6px); animation: pop 0.5s ease forwards; }
+    .b.bot { background: var(--paper); color: var(--ink); border-bottom-left-radius: 4px; }
+    .b.cust { background: var(--mint); color: var(--ink); align-self: flex-end; border-bottom-right-radius: 4px; }
+    .b:nth-child(2) { animation-delay: 0.6s; } .b:nth-child(3) { animation-delay: 1.3s; }
+    @keyframes pop { to { opacity: 1; transform: none; } }
+    .facts { display: flex; gap: 28px; flex-wrap: wrap; border-top: 1px solid rgba(253, 249, 230, 0.18); padding-top: 20px; }
+    .facts div { font-size: 13px; color: rgba(253, 249, 230, 0.7); }
+    .facts b { display: block; font-family: var(--serif); font-weight: 400; font-size: 30px; color: var(--on-forest); line-height: 1.1; }
+    /* right: the form */
+    .side { display: grid; place-items: center; padding: 32px; }
+    form { width: min(380px, 100%); }
+    form .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; margin-bottom: 30px; }
+    form .brand span { color: var(--muted); font-weight: 500; }
+    form h2 { font-family: var(--serif); font-size: 46px; line-height: 1; margin: 0 0 8px; letter-spacing: -0.02em; }
+    form p.lead { color: var(--ink-2); margin: 0 0 22px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+    input { width: 100%; font-size: 16px; padding: 12px 14px; margin-bottom: 14px; }
+    form button { width: 100%; justify-content: center; font-size: 16px; padding: 12px; }
+    .err { color: var(--coral-ink); min-height: 1.4em; font-size: 14px; margin: 10px 0 0; }
+    .note { margin-top: 26px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+    @media (max-width: 860px) {
+      body { grid-template-columns: 1fr; }
+      .story { padding: 30px 26px; }
+      .preview, .facts { display: none; }
+    }
   </style>
 </head>
 <body>
-  <form class="login" id="f">
-    <h1>Dellivery rescue desk</h1>
-    <p>Enter the team password.</p>
-    <input type="password" id="pw" placeholder="Password" autocomplete="current-password" autofocus required>
-    <button class="primary">Sign in</button>
-    <p class="err" id="err"></p>
-  </form>
+  <section class="story" aria-label="About the rescue desk">
+    <div class="eyebrow"><img class="mark" src="/assets/mark.svg" alt=""> Dellivery · NDR rescue desk</div>
+    <h1>Every failed delivery, <em>rescued</em> on chat.</h1>
+    <p>When a cash-on-delivery parcel can't be delivered, the assistant messages the customer in their language, fixes the problem and saves it in the TMS. Your team only steps in when a chat needs a person.</p>
+    <div class="preview" aria-hidden="true">
+      <div class="b bot">Hi Priya 👋 We couldn't deliver your Plum order today. When should we come again?</div>
+      <div class="b cust">kal shaam ko bhej do</div>
+      <div class="b bot">Done ✅ Booked for tomorrow evening (4–8 PM). Please keep ₹899 ready.</div>
+    </div>
+    <div class="facts">
+      <div><b>9</b>languages, typed or spoken</div>
+      <div><b>1 tap</b>to pick a new day</div>
+      <div><b>Once</b>every TMS update is sent</div>
+    </div>
+  </section>
+
+  <main class="side">
+    <form id="f">
+      <div class="brand"><img class="mark" src="/assets/mark.svg" alt=""> Dellivery <span>rescue desk</span></div>
+      <h2>Welcome back</h2>
+      <p class="lead">Enter the team password to open the desk.</p>
+      <label for="pw">Team password</label>
+      <input type="password" id="pw" autocomplete="current-password" autofocus required>
+      <button class="primary">Sign in →</button>
+      <p class="err" id="err" role="alert"></p>
+      <p class="note">Customers never see this page: their chat link works without a password. The password is in <span class="mono">.env</span> as <span class="mono">OPS_PASSWORD</span>, or printed when the app starts.</p>
+    </form>
+  </main>
 <script>
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('button');
+    btn.disabled = true;
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    btn.disabled = false;
     if (r.ok) location.href = '/';
     else document.getElementById('err').textContent = (await r.json().catch(() => ({}))).error || 'Could not sign in';
   };

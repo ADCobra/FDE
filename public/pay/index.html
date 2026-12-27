@@ -4,40 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pay for your order (test)</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/theme.css">
   <style>
-    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f5f1; color: #1d1d1b; }
-    main { max-width: 420px; margin: 40px auto; padding: 0 16px; }
-    .card { background: #fff; border: 1px solid #e4e1d8; border-radius: 12px; padding: 22px; }
-    .test { background: #fff8e1; color: #6b5300; border-radius: 8px; padding: 8px 12px; font-size: 13.5px; margin-bottom: 16px; }
-    h1 { font-size: 20px; margin: 0 0 4px; }
-    .muted { color: #6b6a64; margin: 0 0 18px; }
-    .amount { font-size: 34px; font-weight: 700; margin: 8px 0 18px; }
-    button { width: 100%; padding: 13px; font-size: 16px; border: 0; border-radius: 8px; background: #1f6b57; color: #fff; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: default; }
-    .done { color: #1f6b57; font-weight: 600; font-size: 17px; }
+    main { max-width: 440px; margin: 0 auto; padding: 8vh 18px 32px; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; margin-bottom: 22px; }
+    .test { background: var(--gold); color: var(--gold-ink); border-radius: var(--r-sm); padding: 9px 14px; font-size: 13.5px; margin-bottom: 14px; }
+    .card { background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: 26px; box-shadow: var(--shadow); }
+    h1 { font-family: var(--serif); font-size: 34px; line-height: 1.05; margin: 6px 0 4px; letter-spacing: -0.01em; }
+    .muted { color: var(--muted); margin: 0 0 18px; }
+    .amount { font-family: var(--serif); font-size: 64px; line-height: 1; margin: 18px 0 22px; letter-spacing: -0.02em; }
+    #pay { width: 100%; justify-content: center; font-size: 16px; padding: 13px; }
+    .done { margin-top: 14px; }
+    .done p { color: var(--ink-2); margin: 10px 0 0; }
   </style>
 </head>
 <body>
   <main>
+    <div class="brand"><img class="mark" src="/assets/mark.svg" alt=""> Dellivery</div>
     <div class="test">Test checkout. No money moves. A real payment provider would replace this page.</div>
     <div class="card" id="card"><p class="muted">Loading…</p></div>
   </main>
 <script>
-  const awb = location.pathname.split('/').pop();
+  const id = location.pathname.split('/').pop(); // the chat's id, from the link the bot sent
   const card = document.getElementById('card');
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function load() {
-    const r = await fetch(`/api/pay/${encodeURIComponent(awb)}`);
+    const r = await fetch(`/api/pay/${encodeURIComponent(id)}`);
     if (!r.ok) { card.innerHTML = '<p>We couldn\'t find this order.</p>'; return; }
     const o = await r.json();
-    if (o.paid) { card.innerHTML = `<h1>${esc(o.brand)}</h1><p class="done">Paid ✅ The courier will deliver on the next run.</p>`; return; }
-    card.innerHTML = `<h1>${esc(o.brand)}</h1><p class="muted">${o.item ? `${esc(o.item)} · ` : ''}Tracking no. ${esc(o.awb)}</p>
+    if (o.paid) {
+      card.innerHTML = `<p class="eyebrow">Pay online</p><h1>${esc(o.brand)}</h1>
+        <div class="done"><span class="chip ok">Paid</span><p>Thank you ✅ The courier will deliver on the next run. No cash needed at the door.</p></div>`;
+      return;
+    }
+    card.innerHTML = `<p class="eyebrow">Pay online · no cash at the door</p><h1>${esc(o.brand)}</h1><p class="muted">${o.item ? `${esc(o.item)} · ` : ''}Tracking no. ${esc(o.awb)}</p>
       <div class="amount">₹${Number(o.amount).toLocaleString('en-IN')}</div>
-      <button id="pay">Pay ₹${Number(o.amount).toLocaleString('en-IN')} (test)</button>`;
+      <button id="pay" class="primary">Pay ₹${Number(o.amount).toLocaleString('en-IN')} (test)</button>`;
     document.getElementById('pay').onclick = async (e) => {
       e.target.disabled = true;
       e.target.textContent = 'Paying…';
-      await fetch(`/api/pay/${encodeURIComponent(awb)}`, { method: 'POST' });
+      await fetch(`/api/pay/${encodeURIComponent(id)}`, { method: 'POST' });
       load();
     };
   }

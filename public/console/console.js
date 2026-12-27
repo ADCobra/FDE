@@ -28,6 +28,8 @@ const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', m
 const day = (ymd) => (ymd ? new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
 const dur = (s) => (s == null ? '–' : s < 90 ? `${Math.round(s)} sec` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const inr = (n) => (n == null ? '–' : `${n < 0 ? '−' : ''}₹${Math.abs(Number(n)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+/** "1 delivery" / "5 deliveries": the number with the right word after it. */
+const plural = (n, one, many) => `${Number(n || 0).toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
 /** One line saying where a chat stands, and a colour class for it. */
 function stateOf(c) {
@@ -117,9 +119,11 @@ let rows = [];
 let config = {};
 let live = false;
 function renderStatusLine() {
-  const tms = /localhost|127\.0\.0\.1/.test(config.tms_base_url || '') ? 'the local test TMS' : 'the Dellivery TMS sandbox';
-  $('#statusLine').innerHTML = `<span class="dot ${live ? '' : 'off'}"></span>${live ? 'Live' : 'Reconnecting'} · connected to ${tms} · `
-    + `${config.llm ? 'AI reading on' : 'rules only (AI off)'} · voice calls ${config.voice ? 'on' : 'simulated'}`;
+  const local = /localhost|127\.0\.0\.1/.test(config.tms_base_url || '');
+  // Short words in the bar; the full sentence shows when you point at it.
+  $('#statusLine').title = `${live ? 'Live' : 'Reconnecting'}: connected to ${local ? 'the local test TMS' : 'the Dellivery TMS sandbox'}, `
+    + `${config.llm ? 'AI reading on' : 'rules only (AI off)'}, voice calls ${config.voice ? 'on' : 'simulated'}`;
+  $('#statusLine').innerHTML = `<span class="dot ${live ? '' : 'off'}"></span>${live ? 'Live' : 'Reconnecting…'} · ${local ? 'Local test TMS' : 'TMS sandbox'} · ${config.llm ? 'AI on' : 'Rules only'}`;
 }
 async function loadConfig() {
   config = await api('/config');
@@ -129,14 +133,36 @@ async function loadConfig() {
   $('#fBrand').innerHTML = '<option value="">Any</option>' + brands.filter((b) => b.id !== 'default').map((b) => `<option value="${esc(b.id)}">${esc(b.display_name)}</option>`).join('');
 }
 
+/** One number tile in the green panel. */
+const kpi = (label, value, sub, hot = false) => `<div class="kpi${hot ? ' hot' : ''}"><div class="k">${label}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
+
 async function loadMetrics() {
   const m = await api('/metrics');
   const waiting = m.ndr_queue?.pending || 0;
-  $('#summary').innerHTML = m.contacted
-    ? `So far: <b>${m.contacted}</b> customers messaged, <b>${m.rescued}</b> deliveries saved (${m.rescued_pct}%), `
-      + `<b>${m.needs_human}</b> waiting for you. That's about <b>${inr(m.rto_cost_avoided_inr)}</b> in returns avoided.`
-    : `No customers messaged yet. ${waiting ? `${waiting} failed deliveries are waiting.` : ''} Click “Message next 5 customers” to start.`;
   const c = m.cost?.per_rescue_inr || {};
+
+  // The green panel: a sentence for people, then the brief's four numbers
+  // (contacted, resolved, rescued %, time to resolve) and what each rescue costs.
+  $('#heroEyebrow').textContent = `Today at the desk · ${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+  if (!m.contacted) {
+    $('#headline').innerHTML = 'Nothing on the desk <em>yet</em>.';
+    $('#summary').innerHTML = waiting
+      ? `<b>${plural(waiting, 'failed delivery is', 'failed deliveries are')}</b> waiting. Click “Message next 5 customers” and the bot starts writing to them.`
+      : 'Click “Message next 5 customers” to start, or More → Check the TMS for new failed deliveries.';
+  } else {
+    $('#headline').innerHTML = m.rescued ? `<em>${plural(m.rescued, 'delivery', 'deliveries')}</em> saved from going back.` : 'The bot is <em>on it</em>.';
+    $('#summary').innerHTML = `The bot messaged <b>${plural(m.contacted, 'customer', 'customers')}</b> and sorted out <b>${m.resolved}</b>. `
+      + (m.needs_human ? `<b>${plural(m.needs_human, 'chat needs', 'chats need')} you.</b>` : 'Nothing needs you right now.');
+  }
+  $('#kpis').innerHTML = [
+    kpi('Contacted', m.contacted, `${m.replied} replied (${m.reply_rate_pct}%)`),
+    kpi('Resolved', m.resolved, `${m.rescued} saved · ${m.rto_confirmed} sent back`),
+    kpi('Rescued', `${m.rescued_pct}%`, `${plural(m.rescued, 'delivery', 'deliveries')} saved`, true),
+    kpi('Time to resolve', dur(m.time_to_resolve_median_s), 'typical, first message to done'),
+    kpi('Cost per rescue', inr(c.total), 'AI + WhatsApp + calls'),
+    kpi('Returns avoided', inr(m.rto_cost_avoided_inr), '₹175 for each parcel kept'),
+  ].join('');
+
   const facts = [
     ['Customers messaged', m.contacted], ['Replied', `${m.replied} (${m.reply_rate_pct}%)`],
     ['Deliveries saved', `${m.rescued} (${m.rescued_pct}%)`], ['Sent back to seller', m.rto_confirmed],
@@ -144,34 +170,30 @@ async function loadMetrics() {
     ['Typical time to sort out', dur(m.time_to_resolve_median_s)],
     ['Returns avoided', `${inr(m.rto_cost_avoided_inr)} (₹175 each)`],
     ['Cost per saved delivery', `${inr(c.total)} (AI ${inr(c.llm)}, WhatsApp ${inr(c.whatsapp)}, calls ${inr(c.voice)})`],
-    ['Saved in the TMS', `${m.tms_writes.succeeded} updates, ${m.tms_writes.reconciled_after_lost_response} checked after a lost reply`],
+    ['Saved in the TMS', `${plural(m.tms_writes.succeeded, 'update', 'updates')}, ${m.tms_writes.reconciled_after_lost_response} checked after a lost reply`],
     ['Opted out / abusive / no reply', `${m.opted_out} / ${m.closed_abusive} / ${m.no_response}`],
   ];
   const fb = m.feedback || {};
-  if (fb.up + fb.down) facts.push(['Customers who found it helpful', `${fb.up} of ${fb.up + fb.down} answers (👍)`]);
+  if (fb.up + fb.down) facts.push(['Customers who found it helpful', `${fb.up} of ${plural(fb.up + fb.down, 'answer', 'answers')} (👍)`]);
   const ab = m.ab_test;
   const brands = m.by_brand || [];
   $('#numbers').innerHTML = `
-    <div class="charts">
-      <figure><figcaption>Deliveries saved per day (%)</figcaption>${lineChart(m.daily || [])}</figure>
-      <figure><figcaption>Saved, by why the delivery failed (%)</figcaption>${barChart(m.by_reason.map((r) => ({ label: REASON[r.reason] || r.reason, value: pctOf(r.rescued, r.contacted), note: `${r.rescued} of ${r.contacted}` })))}</figure>
-      <figure><figcaption>Saved, by brand (%)</figcaption>${barChart(brands.map((b) => ({ label: b.brand, value: b.rescued_pct, note: `${b.rescued} of ${b.contacted}` })))}</figure>
-      ${ab ? `<figure><figcaption>First-message test</figcaption>
-        <table><tr><th>Version</th><th>Sent</th><th>Saved</th></tr>
-        ${ab.variants.map((v) => `<tr><td>${v.variant === 'A' ? 'A: plain' : 'B: “please reply soon”'}</td><td>${v.contacted}</td><td>${v.rescued} (${v.rescued_pct}%)</td></tr>`).join('')}</table>
-        <p class="small">${ab.decided ? `Version ${ab.winner} saves more parcels, so most new chats now get it.` : `Customers are split 50/50 until each version has ${ab.min_per_variant} chats.`}</p></figure>` : ''}
-    </div>
-    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <div>
-      <h4>By brand</h4>
+    <div class="panel span-7"><h4>Deliveries saved per day</h4>${lineChart(m.daily || [])}</div>
+    <div class="panel span-5"><h4>The numbers</h4><dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+    <div class="panel span-6"><h4>Saved, by why it failed</h4>${barChart(m.by_reason.map((r) => ({ label: REASON[r.reason] || r.reason, value: pctOf(r.rescued, r.contacted), note: `${r.rescued} of ${r.contacted}` })))}</div>
+    <div class="panel span-6"><h4>Saved, by brand</h4>${barChart(brands.map((b) => ({ label: b.brand, value: b.rescued_pct, note: `${b.rescued} of ${b.contacted}` })))}</div>
+    <div class="panel span-7"><h4>By brand</h4>
       ${brands.length ? `<table><tr><th>Brand</th><th>Messaged</th><th>Saved</th><th>With team</th><th>Returns</th><th>Money saved</th></tr>
         ${brands.map((b) => `<tr><td>${esc(b.brand)}</td><td>${b.contacted}</td><td>${b.rescued} (${b.rescued_pct}%)</td><td>${b.with_human}</td><td>${b.rto}</td><td>${inr(b.net_saved_inr)}</td></tr>`).join('')}</table>`
-        : '<p class="empty">Nothing yet.</p>'}
-      <h4 style="margin-top:16px">By why the delivery failed</h4>
+        : '<p class="empty">Nothing yet.</p>'}</div>
+    <div class="panel span-5"><h4>By why the delivery failed</h4>
       ${m.by_reason.length ? `<table><tr><th>Reason</th><th>Messaged</th><th>Saved</th><th>Returns</th></tr>
-        ${m.by_reason.map((r) => `<tr><td>${esc(REASON[r.reason] || r.reason)}</td><td>${r.contacted}</td><td>${r.rescued}</td><td>${r.rto}</td></tr>`).join('')}</table>` : ''}
-    </div>`;
-  $('#queue').textContent = waiting ? `${waiting} more failed deliveries waiting to be messaged` : '';
+        ${m.by_reason.map((r) => `<tr><td>${esc(REASON[r.reason] || r.reason)}</td><td>${r.contacted}</td><td>${r.rescued}</td><td>${r.rto}</td></tr>`).join('')}</table>` : '<p class="empty">Nothing yet.</p>'}</div>
+    ${ab ? `<div class="panel span-12"><h4>First-message test</h4>
+      <table><tr><th>Version</th><th>Sent</th><th>Saved</th></tr>
+      ${ab.variants.map((v) => `<tr><td>${v.variant === 'A' ? 'A: plain' : 'B: “please reply soon”'}</td><td>${v.contacted}</td><td>${v.rescued} (${v.rescued_pct}%)</td></tr>`).join('')}</table>
+      <p class="small">${ab.decided ? `Version ${ab.winner} saves more parcels, so most new chats now get it.` : `Customers are split 50/50 until each version has ${ab.min_per_variant} chats.`}</p></div>` : ''}`;
+  $('#queue').textContent = waiting ? `${plural(waiting, 'more failed delivery', 'more failed deliveries')} waiting to be messaged` : '';
 }
 
 let writesPaused = false;
@@ -208,7 +230,7 @@ function renderList() {
     const [text, cls] = stateOf(c);
     return `<div class="row ${c.id === selectedId ? 'sel' : ''}" data-id="${esc(c.id)}">
       <div class="line1"><span class="name">${esc(c.customer)}</span><span class="when">${ago(c.updated_at)}</span></div>
-      <div class="state ${cls}">${esc(text)}</div>
+      <div class="state"><span class="chip ${cls}">${esc(text)}</span></div>
       <div class="meta">${esc(c.brand)} · ${esc(REASON[c.reason] || c.reason)} · ${esc(LANG[c.language] || c.language)}</div>
     </div>`;
   }).join('') : `<p class="empty">${emptyText[view]}</p>`;
@@ -220,32 +242,35 @@ function renderList() {
 const pctOf = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 function barChart(items) {
   if (!items.length) return '<p class="empty">Nothing yet.</p>';
-  const rowH = 26;
-  const labelW = 150;
-  const w = 340;
+  const rowH = 30;
+  const labelW = 170;
+  const w = 520;
+  const trackW = w - labelW - 120;
   // Highest first; the label also says how many chats, so "100%" of 1 chat isn't misleading.
   const sorted = [...items].sort((a, b) => b.value - a.value);
   const bars = sorted.map((it, i) => {
     const y = i * rowH;
-    const bw = Math.max(2, (Math.min(100, it.value) / 100) * (w - labelW - 95));
+    const bw = Math.max(3, (Math.min(100, it.value) / 100) * trackW);
     return `<g><title>${esc(it.label)}: ${it.value}% saved (${esc(it.note)})</title>
-      <text x="0" y="${y + 17}" class="lbl">${esc(it.label.length > 22 ? `${it.label.slice(0, 21)}…` : it.label)}</text>
-      <rect x="${labelW}" y="${y + 6}" width="${bw}" height="14" rx="3" class="bar"/>
-      <text x="${labelW + bw + 6}" y="${y + 17}" class="val">${it.value}%<tspan class="lbl"> · ${esc(it.note)}</tspan></text>
+      <text x="0" y="${y + 19}" class="lbl">${esc(it.label.length > 24 ? `${it.label.slice(0, 23)}…` : it.label)}</text>
+      <rect x="${labelW}" y="${y + 8}" width="${trackW}" height="14" rx="4" class="bar-bg"/>
+      <rect x="${labelW}" y="${y + 8}" width="${bw}" height="14" rx="4" class="bar"/>
+      <text x="${labelW + trackW + 10}" y="${y + 19}" class="val">${it.value}%<tspan class="lbl"> · ${esc(it.note)}</tspan></text>
       <rect x="0" y="${y}" width="${w}" height="${rowH}" fill="transparent"/></g>`;
   }).join('');
-  return `<svg viewBox="0 0 ${w} ${items.length * rowH}" class="chart" role="img" aria-label="Bar chart">${bars}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${items.length * rowH}" class="chart" style="max-width:${w}px" role="img" aria-label="Bar chart">${bars}</svg>`;
 }
 function lineChart(days) {
   if (days.length < 2) return `<p class="empty">${days.length ? `Today: ${days[0].rescued_pct}% saved (${days[0].rescued} of ${days[0].contacted}). The line appears after a second day.` : 'Nothing yet.'}</p>`;
-  const w = 340; const h = 140; const left = 30; const bottom = 20;
+  const w = 620; const h = 200; const left = 34; const bottom = 24;
   const x = (i) => left + (i / (days.length - 1)) * (w - left - 10);
   const y = (v) => 8 + (1 - v / 100) * (h - bottom - 8);
   const path = days.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.rescued_pct).toFixed(1)}`).join(' ');
   const grid = [0, 50, 100].map((v) => `<line x1="${left}" x2="${w - 10}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${v}</text>`).join('');
   const dots = days.map((d, i) => `<g><title>${day(d.day)}: ${d.rescued_pct}% saved (${d.rescued} of ${d.contacted})</title><circle cx="${x(i)}" cy="${y(d.rescued_pct)}" r="4" class="dot"/><circle cx="${x(i)}" cy="${y(d.rescued_pct)}" r="12" fill="transparent"/></g>`).join('');
   const ends = [0, days.length - 1].map((i) => `<text x="${x(i)}" y="${h - 4}" class="axis" text-anchor="${i ? 'end' : 'start'}">${day(days[i].day)}</text>`).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" class="chart" role="img" aria-label="Line chart of deliveries saved per day">${grid}<path d="${path}" class="line"/>${dots}${ends}</svg>`;
+  const area = `${path} L${x(days.length - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart" style="max-width:${w}px" role="img" aria-label="Line chart of deliveries saved per day">${grid}<path d="${area}" class="area"/><path d="${path}" class="line"/>${dots}${ends}</svg>`;
 }
 
 function renderSide(d) {
@@ -324,9 +349,11 @@ function renderDetail(d, { keepScroll = false } = {}) {
     bindDetail(root);
     keepScroll = false;
   }
-  const [stateText] = stateOf(d);
+  const [stateText, tone] = stateOf(d);
   $('[data-f=title]', root).textContent = d.customer;
-  $('[data-f=sub]', root).textContent = `${stateText} · ${d.brand} · ${LANG[d.language] || d.language} · ${d.phone}`;
+  $('[data-f=avatar]', root).textContent = Array.from(String(d.customer || '?').trim())[0]?.toUpperCase() || '?';
+  $('[data-f=avatar]', root).dataset.tone = tone;
+  $('[data-f=sub]', root).innerHTML = `<span class="chip ${tone}">${esc(stateText)}</span> ${esc(d.brand)} · ${esc(LANG[d.language] || d.language)} · ${esc(d.phone)}`;
   $('[data-f=chatLink2]', root).href = `/chat/${encodeURIComponent(d.id)}`;
   const open = ['active', 'needs_human'].includes(d.status);
   $('[data-a=takeover]', root).hidden = d.mode === 'human' || !open;
@@ -494,7 +521,7 @@ $('#tabs').addEventListener('click', (e) => {
 for (const id of ['#fQ', '#fReason', '#fLang', '#fBrand']) $(id).addEventListener('input', loadList);
 $('#btnStart').onclick = () => busy($('#btnStart'), async () => {
   const r = await api('/ingest/start', { method: 'POST', body: { count: 5 } });
-  toast(r.started.length ? `Messaged ${r.started.length} customers. Opening the first one.` : 'No new failed deliveries to message. Try More → Check the TMS.');
+  toast(r.started.length ? `Messaged ${plural(r.started.length, 'customer', 'customers')}. Opening the first one.` : 'No new failed deliveries to message. Try More → Check the TMS.');
   if (r.started.length) { view = 'open'; viewChosen = true; selectedId = r.started[0]; }
   await loadList(); loadMetrics(); refreshDetail();
 }, 'Messaging customers…');
@@ -502,7 +529,7 @@ $('#btnPoll').onclick = async () => {
   closeMenus();
   toast('Checking the TMS. This can take a minute…');
   const r = await api('/ingest/poll', { method: 'POST' });
-  toast(`${r.added} new failed deliveries found`);
+  toast(`${plural(r.added, 'new failed delivery', 'new failed deliveries')} found`);
   loadMetrics();
 };
 $('#btnTick').onclick = async () => { closeMenus(); await api('/scheduler/tick', { method: 'POST' }); toast('Reminders sent where due'); loadList(); refreshDetail(); };
@@ -568,6 +595,15 @@ $('#btnReports').onclick = async () => {
   dlg.showModal();
 };
 $('#btnResume').onclick = () => togglePause(false);
+
+// "See all numbers" opens the charts and tables under the green panel.
+$('#btnNumbers').onclick = () => {
+  const panel = $('#numbersPanel');
+  panel.hidden = !panel.hidden;
+  $('#btnNumbers').setAttribute('aria-expanded', String(!panel.hidden));
+  $('#btnNumbers').innerHTML = panel.hidden ? 'See all numbers <span aria-hidden="true">↓</span>' : 'Hide the numbers <span aria-hidden="true">↑</span>';
+  if (!panel.hidden) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 
 loadConfig().catch(console.error);
 loadMetrics().catch(console.error);

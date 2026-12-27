@@ -4,17 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dellivery · Delivery rescue desk</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/console/console.css">
 </head>
 <body>
-  <header class="top">
-    <div class="title">
-      <b>Dellivery</b> <span>Delivery rescue desk</span>
-      <div class="status-line" id="statusLine">Connecting…</div>
-    </div>
-    <div class="top-actions">
-      <button id="btnHelp" class="link">How this works</button>
-      <button id="btnStart" class="primary">Message next 5 customers</button>
+  <!-- Top bar: brand, connection status, and the main action. -->
+  <header class="nav">
+    <a class="brand" href="/"><img class="mark" src="/assets/mark.svg" alt=""> Dellivery <span>rescue desk</span></a>
+    <div class="status-line" id="statusLine">Connecting…</div>
+    <div class="nav-actions">
+      <button id="btnHelp" class="link">How it works</button>
       <details class="menu">
         <summary>More</summary>
         <div class="menu-body">
@@ -26,6 +29,7 @@
           <button id="btnLogout">Sign out</button>
         </div>
       </details>
+      <button id="btnStart" class="primary">Message next 5 customers</button>
     </div>
   </header>
 
@@ -33,28 +37,36 @@
   <dialog id="dlg"><form method="dialog" class="dlg-close"><button aria-label="Close">✕</button></form><div id="dlgBody"></div></dialog>
 
   <div class="paused-all" id="pausedAll" hidden>
-    TMS updates are paused. The bot still talks to customers, but anything they agree to waits for you to approve it.
+    <span><b>TMS updates are paused.</b> The bot still talks to customers, but anything they agree to waits for you to approve it.</span>
     <button id="btnResume">Resume updates</button>
   </div>
 
-  <section class="summary">
-    <p id="summary">Loading today's numbers…</p>
-    <details class="numbers">
-      <summary>See all numbers</summary>
-      <div id="numbers"></div>
-    </details>
+  <!-- Today at a glance: a sentence for people, the four numbers the brief asks for
+       (contacted, resolved, rescued %, time to resolve) and the cost per rescue. -->
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow" id="heroEyebrow">Today at the desk</p>
+      <h1 id="headline">Loading today's numbers…</h1>
+      <p id="summary"></p>
+      <button id="btnNumbers" class="on-dark" aria-expanded="false">See all numbers <span aria-hidden="true">↓</span></button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section class="numbers-panel" id="numbersPanel" hidden>
+    <div id="numbers"></div>
   </section>
 
   <main class="layout">
-    <section class="inbox">
-      <div class="tabs" id="tabs">
+    <section class="inbox card">
+      <div class="tabs" id="tabs" role="tablist">
         <button data-view="needs" class="on">Needs you <span></span></button>
         <button data-view="open">In progress <span></span></button>
         <button data-view="done">Done <span></span></button>
         <button data-view="all">All <span></span></button>
       </div>
       <div class="search">
-        <input id="fQ" placeholder="Name or tracking no.">
+        <input id="fQ" type="search" placeholder="Search a name or tracking no." aria-label="Search chats">
         <details class="filters">
           <summary>Filter</summary>
           <div class="filter-body">
@@ -69,28 +81,32 @@
       <div class="queue" id="queue"></div>
     </section>
 
-    <section class="detail" id="detail">
+    <section class="detail card" id="detail">
       <div class="placeholder" id="placeholder"></div>
     </section>
   </main>
 
   <!-- Shown when no chat is open. -->
   <template id="welcomeTpl">
-    <h2>How the rescue desk works</h2>
-    <p class="lead">When a courier can't deliver a cash-on-delivery parcel, the bot messages the customer on WhatsApp and sorts it out. You only step in when it asks for help.</p>
+    <p class="eyebrow">How it works</p>
+    <h2>The bot does the calling. <em>You</em> handle the tricky ones.</h2>
+    <p class="lead">When a courier can't deliver a cash-on-delivery parcel, the bot messages the customer on WhatsApp in their language and sorts it out. You only step in when it asks for help.</p>
     <ol class="how">
-      <li><b>Message customers.</b> Click <i>Message next 5 customers</i>. The bot writes to each one in their language: English, Hindi, Hinglish or Tamil.</li>
+      <li><b>Message customers.</b> Click <i>Message next 5 customers</i>. The bot writes to each one in their language: English, Hindi, Hinglish, Tamil and five more.</li>
       <li><b>The bot sorts it out.</b> It books a new delivery day, fixes the address, switches to online payment or arranges a return, and saves it in Dellivery's system. It always asks the customer to confirm first.</li>
-      <li><b>You handle the rest.</b> Chats that need a person show up under <i>Needs you</i>. Open one, read the chat, and reply. The bot stays quiet while you do.</li>
+      <li><b>You handle the rest.</b> Chats that need a person show up under <i>Needs you</i>. Open one, read the chat and reply. The bot stays quiet while you do.</li>
     </ol>
     <div class="try" data-f="try"></div>
   </template>
 
   <template id="detailTpl">
     <div class="detail-head">
-      <div>
-        <h2 data-f="title"></h2>
-        <div class="sub" data-f="sub"></div>
+      <div class="who">
+        <div class="avatar" data-f="avatar" aria-hidden="true"></div>
+        <div class="who-text">
+          <h2 data-f="title"></h2>
+          <div class="sub" data-f="sub"></div>
+        </div>
       </div>
       <div class="detail-actions">
         <a data-f="chatLink2" class="btn" target="_blank" title="Opens the chat as the customer sees it on their phone. You can type as the customer there.">Customer's view ↗</a>
@@ -125,14 +141,14 @@
           <div><b>Voice call</b> <span data-f="voiceMode"></span></div>
           <p data-f="voiceScript"></p>
           <div class="keypad">
-            <button data-a="play">Play the message</button>
+            <button data-a="play">▶ Play the message</button>
             <span>Customer pressed:</span>
-            <button data-digit="1">1 (deliver next day)</button><button data-digit="2">2 (talk to a person)</button><button data-digit="3">3 (return it)</button>
+            <button data-digit="1">1 · deliver next day</button><button data-digit="2">2 · talk to a person</button><button data-digit="3">3 · return it</button>
           </div>
         </div>
         <form class="composer" data-f="composer">
-          <input placeholder="Write to the customer…" maxlength="1000">
-          <button class="primary">Send</button>
+          <input placeholder="Write to the customer…" maxlength="1000" aria-label="Message to the customer">
+          <button class="dark">Send</button>
         </form>
       </div>
       <aside class="side" data-f="side"></aside>
