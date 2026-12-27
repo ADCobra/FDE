@@ -43,7 +43,40 @@ The TMS sometimes applies a write and then loses the response. A blind retry wou
 - **Rate limit**: a shared sliding-window limiter per API key keeps us under 30 req/min; 429 `Retry-After` is honoured. Reads retry with exponential backoff and jitter.
 
 ## Data model (SQLite)
-`conversations` (state machine + draft + outcome; also the A/B version, feedback, paid time, a scheduled first-message time and the previous chat for a second failed try), `messages` (raw + masked), `timeline` (per AWB), `tms_writes` (idempotency ledger), `ndr_events` (queue), `llm_usage` (₹ cost), `opt_outs` (per phone), `kv`.
+
+One file (`DB_PATH`), WAL mode, created by `src/db.js` on start-up.
+
+```
+ndr_events ──(conversation_id)──▶ conversations ◀──(conversation_id)── messages
+                                     │  awb                              llm_usage
+                                     ▼
+                       timeline (per AWB)      tms_writes (per idempotency key)
+opt_outs (per phone)   kv (small settings and state)
+```
+
+| Table | Key | What it holds |
+|---|---|---|
+| `ndr_events` | `event_id` | The queue of failed deliveries from the TMS: AWB, reason, attempt, raw JSON, and the chat it started (claimed once, so no customer is messaged twice) |
+| `conversations` | `id` (`cv_…`) | One chat: AWB, brand, reason, NDR attempt, language, state-machine `state`, `status`, `mode` (agent or human), `draft` (what the customer chose so far, JSON), final `outcome`; later columns add the A/B variant, feedback, quiet-hours start time, delivery-day reminder, paid time and the previous chat for a second failed try |
+| `messages` | autoincrement | Every message, `text` (raw, for ops only) and `text_masked` (PII removed, for logs and the LLM), sender: customer, agent, ops or system |
+| `timeline` | autoincrement, indexed by `awb` | Everything that happened to a shipment: messages, decisions, each TMS write attempt, read-back and idempotency key |
+| `tms_writes` | `idempotency_key` = sha256(tenant, AWB, action, attempt) | The write ledger: payload, `pending / succeeded / failed`, attempts, whether a lost response was reconciled by reading the shipment back |
+| `llm_usage` | autoincrement | Model, tokens and ₹ cost per call, for the cost-per-rescue metric |
+| `opt_outs` | `phone` | Numbers that said STOP; never messaged again |
+| `kv` | `k` | Small settings and state: per-brand kill switch (`writes_paused:<brand>`), brand overrides from the settings screen, the app's own sandbox key, the TMS keys it was given (looked up by hash), last poll time, weekly report sent |
+
+## Trade-offs
+
+| Choice | What we gain | What we give up |
+|---|---|---|
+| The LLM only extracts fields; a fixed state machine decides and fixed templates reply | No invented promises, every outcome is checkable, works with no LLM at all | Replies sound less free-flowing; new kinds of request need a new rule or template |
+| Rules always run; the LLM is optional and only sees masked text | Free, fast, private by default; the AI is a booster, not a dependency | Rules miss some messy phrasings the LLM would catch (unseen set: 87% rules first run vs 91% with Gemini) |
+| SQLite in one file instead of Postgres | Zero setup, one process, easy to read and back up | One server only; on Render's free plan the file is lost on restart (a paid disk fixes it) |
+| Idempotency key per NDR attempt, plus read-back before any retry | A lost TMS response can never book a second re-attempt | Extra TMS reads after errors, which spend the 30-a-minute limit |
+| Wait for the TMS write before answering a hook call | The judge sees the TMS already updated when the reply arrives | Slow replies (up to ~45 s) when the TMS rate limit is busy |
+| Always ask for a YES on a read-back before writing | Wrong reschedules and wrong addresses are rare | One extra message per chat |
+| Plain HTML and JS screens, no build step | Nothing to compile; easy for a beginner to read | No component library; some repeated markup |
+| Web chat that looks like WhatsApp instead of the real WhatsApp API | Runs today with no Meta approval | Going live needs the WhatsApp Business API and approved templates |
 
 ## Files
 | Path | What it does |

@@ -3,7 +3,34 @@
 An AI agent that saves failed cash-on-delivery shipments. When a delivery fails (an NDR), it messages the customer on a WhatsApp-style chat in their language, works out what they want (a new slot, a corrected address, paying online, or returning the parcel), confirms it, and writes the result back to the transport management system (TMS) exactly once. Ops watch everything live and can take over any chat.
 
 - Discovery note: [docs/discovery.md](docs/discovery.md)
-- Architecture: [docs/architecture.md](docs/architecture.md)
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Live demo and test logins
+
+- **Live app:** https://dellivery-ndr-rescue-8juf.onrender.com (Render, talking to the hosted Dellivery TMS sandbox, test hooks on, Gemini on)
+- **Ops console:** open the link above. Password: `Dellivery-Judge-2026`. It is a test-only password for judging; the app holds only sandbox test data.
+- **Customer chat:** no login. In the console, click **Message next 5 customers**, open a chat, then **Customer's view ↗**.
+- **Test hooks:** no login: `POST /api/eval/conversations` and `POST /api/eval/conversations/{id}/messages` (see [Test hooks](#test-hooks-for-the-automated-contest-tests)).
+- **TMS key:** none needed from you. The app makes its own sandbox tenant; the hooks take the `tms_api_key` you send.
+- First visit after a quiet spell can take up to a minute while the free server wakes up (a monitor pings `/health` every 5 minutes to keep it awake).
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Test hooks, exactly as specified | ✅ Done, live |
+| Reads NDRs from the TMS (polling + webhook), rate limit, retries, pagination | ✅ Done |
+| Customer chat in English, Hindi, Hinglish, Tamil, Tanglish (+ Bengali, Telugu, Marathi, Kannada) | ✅ Done |
+| New slot, address + pincode + landmark, switch to prepaid, return (RTO), read-back and YES | ✅ Done |
+| Write-back to the TMS exactly once, even when a response is lost | ✅ Done (100% on the chaos eval, 0 double bookings) |
+| Per-shipment timeline, ops console, human takeover, metrics, kill switch, outcome correction | ✅ Done |
+| PII masking, STOP opt-out, no refund/discount promises | ✅ Done |
+| Eval harness (300 pack chats, 47 adversarial, 100 unseen), brand config | ✅ Done |
+| One-tap answers, voice notes, map pin, photo of the door, seller settings, weekly seller report, A/B test of the first message | ✅ Done |
+| Outbound voice call | 🟡 Simulated in the console unless Twilio keys are set |
+| Pay online | 🟡 Test pay page only; no real payment gateway |
+| Real WhatsApp | 🟡 A WhatsApp-style web chat; going live needs the WhatsApp Business API and approved templates |
+| Data kept across restarts on the live demo | 🟡 Free plan forgets the database on restart; a paid disk (lines ready in `render.yaml`) fixes it |
 
 ## What it looks like
 
@@ -128,10 +155,23 @@ Results (copies of each report are in [eval/results/](eval/results/)):
 - **Load test** (`eval/results/load-test.txt`): 1,000 customers at once, each double-tapping "yes", with the TMS failing 8% of calls and losing 15% of write replies: 4,000 requests, 0 failed, 1,000 deliveries booked, 0 booked twice, median reply 1.3 s, 95th percentile 2.8 s (rules only; the TMS limit was lifted for this part). On one key with the real 30-call limit (window shrunk to 3 s): 0 refusals from the TMS. The first run found 9 refusals (fixed in the limiter) and 265 connection timeouts from the test opening 1,000 new connections at once (now a pool of 200, like a webhook sender).
 - **₹ cost per rescued shipment**: ₹0.27 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
 
+## AI usage log
+
+**AI inside the product**
+- **Understanding messages:** Gemini (`gemini-3.5-flash-lite`, backups in `GEMINI_FALLBACK_MODELS`) or Claude, only when a key is set. It gets PII-masked text and only fills a JSON form (date, slot, address, intent). It never writes replies and never calls the TMS. Rules run every time and work alone.
+- **Voice notes:** the same model turns a voice note into text.
+- **Translations:** `scripts/translate-templates.js` used Gemini once to translate the reply templates into Bengali, Telugu, Marathi and Kannada. The result was reviewed and committed; nothing is translated at run time.
+- **Cost:** every call's tokens and ₹ are saved in `llm_usage` and shown in the console (about ₹0.01 of AI per rescue).
+
+**AI used to build it**
+- **Claude (Anthropic), through Claude Code**, was the coding assistant for the whole project: planning, writing and refactoring code, tests and docs, running the evals, finding and fixing bugs, the redesign, and the Render deploy.
+- How it was used: I described each feature and the brief's rules; Claude proposed and wrote code in small commits; every commit had to pass `npm test` before the next step; eval misses were turned into rules and tests. The commit history shows each step.
+- What was checked by hand: the brief's rules (read-back before any write, STOP, no promises), the eval labels, the screens, and the deploy settings. Secrets were never given to the AI to commit: keys live only in `.env` (ignored by git) and in Render's settings.
+
 ## Docs
 
 - [docs/discovery.md](docs/discovery.md): problem, users, scope, metrics, week-1 rollout gates, risks
-- [docs/architecture.md](docs/architecture.md): how a message travels through the system, idempotency design
+- [ARCHITECTURE.md](ARCHITECTURE.md): how a message travels through the system, idempotency design
 - [docs/incident-playbook.md](docs/incident-playbook.md): what to do about a wrong reschedule (kill switch, correction)
 - [docs/walkthrough.md](docs/walkthrough.md): demo script, module-by-module explanation, likely questions
 
@@ -143,7 +183,7 @@ See [.env.example](.env.example). Key values: `PUBLIC_URL`, `TMS_BASE_URL`, `TMS
 
 A `Dockerfile` and `render.yaml` are included. On Render: New → Blueprint → this repo. Render then asks for `PUBLIC_URL` (the service's own address), `OPS_PASSWORD` (the console password), `GEMINI_API_KEY` and, optionally, `TMS_API_KEY`; the test hooks are already on (`ENABLE_EVAL_HOOKS=true`). Check it with `GET /health`.
 
-Render's free plan sleeps after 15 minutes without visitors (the next visit waits about a minute) and forgets the SQLite database when it sleeps. For judging, use a paid plan with a disk: `render.yaml` has the lines ready to uncomment.
+The live demo runs this way on Render's free plan. The free plan sleeps after 15 minutes without visitors and forgets the SQLite database when it sleeps or restarts, so a free UptimeRobot monitor calls `/health` every 5 minutes to keep it awake (one always-on service fits in the free 750 hours a month). Every push to `main` redeploys and starts with an empty database. For real use, pick a paid plan with a disk: `render.yaml` has the lines ready to uncomment.
 
 ## Data
 
