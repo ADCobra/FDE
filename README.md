@@ -31,7 +31,7 @@ npm run dev
 ```
 
 `npm run dev` starts the app on port 3000, talking to the hosted **Dellivery TMS sandbox** (`TMS_BASE_URL`, https://d2fx6o52qv8n2b.cloudfront.net). If `TMS_API_KEY` is empty, a sandbox tenant is created with `POST /v1/sandbox/tenants`. Then open:
-- **Ops console**: http://localhost:3000. It asks for a password: set `OPS_PASSWORD` in `.env`, or leave it empty and the app makes one up and prints `Console password: …` when it starts.
+- **Ops console**: http://localhost:3000. It asks for a password: set `OPS_PASSWORD` in `.env` (for judging: `Dellivery-Judge-2026`), or leave it empty and the app makes one up and prints `Console password: …` when it starts.
 - Click **Message next 5 customers**, pick a customer, then **Customer's view** to play the customer (type, tap a day, send a 🎤 voice note, a 📍 location or a 📷 photo).
 
 Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack. It keeps its own database file (`data/app-local-tms.db`), so its test chats never mix with the sandbox's.
