@@ -8,16 +8,24 @@ import { config } from './config.js';
 import { TmsClient, tmsClientFor } from './tms/client.js';
 import { log } from './util/log.js';
 
+/** The database name for our own TMS key at this TMS address. */
+export const ownKeyName = (baseUrl) => `own_tms_api_key:${baseUrl}`;
+
 export function createIngestor({ db, orchestrator }) {
   let timer = null;
 
   async function ownApiKey() {
     if (config.tms.apiKey) return config.tms.apiKey;
-    let key = db.getKv('own_tms_api_key');
+    // One key per TMS address, so switching between the hosted sandbox (npm run dev) and
+    // the local copy (npm run dev:mock) doesn't send one's key to the other (a 401).
+    const name = ownKeyName(config.tms.baseUrl);
+    let key = db.getKv(name);
+    // Keys saved before this change were for the hosted sandbox.
+    if (!key && !/localhost|127\.0\.0\.1/.test(config.tms.baseUrl)) key = db.getKv('own_tms_api_key');
     if (!key) {
       const tenant = await TmsClient.createTenant(config.tms.baseUrl, 'ndr-rescue-ops');
       key = tenant.api_key;
-      db.setKv('own_tms_api_key', key);
+      db.setKv(name, key);
       log.info('created TMS sandbox tenant for polling');
     }
     return key;

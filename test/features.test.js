@@ -174,7 +174,7 @@ test('delivery day: one morning reminder', async () => {
 test('second failed try: a new chat starts by itself and says so', async () => {
   const awb = awbWithReason('CUSTOMER_NOT_REACHABLE', 200, 11);
   // The poller's own key, so the ingestor and the chat share a tenant.
-  db.setKv('own_tms_api_key', tms.apiKey);
+  db.setKv(`own_tms_api_key:${config.tms.baseUrl}`, tms.apiKey);
   const first = await startChat(awb);
   await say(first.id, 'tomorrow evening');
   await say(first.id, 'yes');
