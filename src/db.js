@@ -259,6 +259,15 @@ export function openDb(file = ':memory:') {
     linkNdrEvent(eventId, conversationId) {
       db.prepare('UPDATE ndr_events SET conversation_id = ? WHERE event_id = ?').run(conversationId, eventId);
     },
+    /** Takes a queued event for starting. False if it was already taken (two clicks, or a click
+     *  while the poller starts it), so one customer never gets two first messages. */
+    claimNdrEvent(eventId) {
+      return db.prepare("UPDATE ndr_events SET conversation_id = 'starting' WHERE event_id = ? AND conversation_id IS NULL").run(eventId).changes === 1;
+    },
+    /** After a restart, events that were half-way through starting go back in the queue. */
+    releaseStartingNdrEvents() {
+      db.prepare("UPDATE ndr_events SET conversation_id = NULL WHERE conversation_id = 'starting'").run();
+    },
     countNdrEvents(tms = null) {
       if (tms) return db.prepare('SELECT COUNT(*) AS total, SUM(conversation_id IS NULL) AS pending FROM ndr_events WHERE tms = ?').get(tms);
       return db.prepare('SELECT COUNT(*) AS total, SUM(conversation_id IS NULL) AS pending FROM ndr_events').get();

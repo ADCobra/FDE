@@ -13,6 +13,7 @@ export const ownKeyName = (baseUrl) => `own_tms_api_key:${baseUrl}`;
 
 export function createIngestor({ db, orchestrator }) {
   let timer = null;
+  db.releaseStartingNdrEvents();
 
   async function ownApiKey() {
     if (config.tms.apiKey) return config.tms.apiKey;
@@ -84,6 +85,8 @@ export function createIngestor({ db, orchestrator }) {
   /** Starts the chat for one stored NDR event. Chats we start ourselves respect quiet hours. */
   async function startOne(row, { apiKey, tms } = {}) {
     if (!row) return null;
+    // Take the event first (before any waiting), so a second click can't start it again.
+    if (!db.claimNdrEvent(row.event_id)) return null;
     try {
       apiKey ||= await ownApiKey();
       tms ||= await client();
@@ -95,13 +98,14 @@ export function createIngestor({ db, orchestrator }) {
     } catch (err) {
       log.error('could not start conversation', { awb: row.awb, error: err.message });
       // The TMS says this shipment doesn't exist: take it out of the queue so it can't block the rest.
-      if (err.status === 404) db.linkNdrEvent(row.event_id, 'shipment_not_found');
+      // Any other error (TMS down for a moment): put it back in the queue for the next try.
+      db.linkNdrEvent(row.event_id, err.status === 404 ? 'shipment_not_found' : null);
       return null;
     }
   }
 
   return {
-    poll, receive, startNext, ownApiKey,
+    poll, receive, startNext, startOne, ownApiKey,
     start() {
       // One poll at a time: with 2,000 open NDRs a full pass takes longer than the
       // interval, and overlapping passes would eat the whole rate limit.

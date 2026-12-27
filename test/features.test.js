@@ -278,3 +278,15 @@ test('NDR queue: events from another TMS address are kept apart and never block 
   assert.deepEqual(queued('https://hosted.example'), ['NDR-1']);
   assert.equal(db.countNdrEvents('http://localhost:4010').pending, 2);
 });
+
+test('NDR queue: two "Message next customers" clicks at once message each customer only once', async () => {
+  const awb = awbWithReason('CUSTOMER_NOT_REACHABLE', 200, 7);
+  db.insertNdrEvent({ ndr_id: 'NDR-TWICE-1', awb, reason_code: 'CUSTOMER_NOT_REACHABLE' }, config.tms.baseUrl);
+  const row = db.listNdrEvents({ pending: true, limit: 100000 }).find((r) => r.event_id === 'NDR-TWICE-1');
+  const chatsFor = () => db.listConversations({ q: awb, limit: 50 }).filter((c) => c.awb === awb).length;
+  const before = chatsFor();
+  const [a, b] = await Promise.all([ctx.ingestor.startOne(row), ctx.ingestor.startOne(row)]);
+  assert.equal([a, b].filter(Boolean).length, 1, 'exactly one chat started');
+  assert.equal(chatsFor(), before + 1);
+  assert.equal(db.listNdrEvents({ pending: true, limit: 100000 }).some((r) => r.event_id === 'NDR-TWICE-1'), false);
+});
