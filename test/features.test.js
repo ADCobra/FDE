@@ -56,6 +56,29 @@ test('the bot offers the two nearest days, and "1" picks the first', async () =>
   assert.equal(chat.suggestions.length, 2); // tap-to-reply buttons on the chat page
   await say(conv.id, chat.suggestions[0]); // the button text, e.g. "1 · Mon, 28 Dec"
   assert.equal(db.getConversation(conv.id).draft.date, offers[0]);
+  // Next the time of day, then YES: every step can be one tap.
+  const chat2 = await (await fetch(`${base}/api/chat/${conv.id}`)).json();
+  assert.equal(chat2.suggestions.length, 3);
+  await say(conv.id, chat2.suggestions[2]);
+  assert.equal(db.getConversation(conv.id).draft.slot, 'EVENING');
+  const chat3 = await (await fetch(`${base}/api/chat/${conv.id}`)).json();
+  assert.deepEqual(chat3.suggestions, ['YES']);
+  await say(conv.id, 'YES');
+  assert.deepEqual(shipment(awb).next_attempt, { date: offers[0], slot: 'evening' }); // what the TMS now has
+  assert.equal(db.getConversation(conv.id).status, 'resolved');
+});
+
+test('the one-tap time-of-day answers are understood by the rules in all nine languages', async () => {
+  const { understandRules } = await import('../src/agent/nlu.js');
+  const words = {
+    en: ['Morning', 'Afternoon', 'Evening'], hinglish: ['Subah', 'Dopahar', 'Shaam'], hi: ['सुबह', 'दोपहर', 'शाम'],
+    ta: ['காலை', 'மதியம்', 'மாலை'], tanglish: ['Kaalai', 'Madhiyam', 'Maalai'], bn: ['সকাল', 'দুপুর', 'সন্ধ্যা'],
+    te: ['ఉదయం', 'మధ్యాహ్నం', 'సాయంత్రం'], mr: ['सकाळी', 'दुपारी', 'संध्याकाळी'], kn: ['ಬೆಳಿಗ್ಗೆ', 'ಮಧ್ಯಾಹ್ನ', 'ಸಂಜೆ'],
+  };
+  for (const [lang, [m, a, e]] of Object.entries(words)) {
+    const slot = (t) => understandRules(t, { today: '2026-12-28', state: 'await_slot' }).slot;
+    assert.deepEqual([slot(m), slot(a), slot(e)], ['MORNING', 'AFTERNOON', 'EVENING'], lang);
+  }
 });
 
 test('a note for the courier goes into the re-attempt the TMS gets', async () => {

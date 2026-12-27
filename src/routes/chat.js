@@ -11,6 +11,14 @@ import { config } from '../config.js';
 import { validLatLng } from '../agent/geo.js';
 import { formatDate } from '../util/time.js';
 
+// One-word answers to "what time of day?", in each language. The rules understand every one
+// of them (checked in test/features.test.js), so a tap never depends on the AI.
+const SLOT_WORDS = {
+  en: ['Morning', 'Afternoon', 'Evening'], hinglish: ['Subah', 'Dopahar', 'Shaam'], hi: ['सुबह', 'दोपहर', 'शाम'],
+  ta: ['காலை', 'மதியம்', 'மாலை'], tanglish: ['Kaalai', 'Madhiyam', 'Maalai'], bn: ['সকাল', 'দুপুর', 'সন্ধ্যা'],
+  te: ['ఉదయం', 'మధ్యాహ్నం', 'సాయంత్రం'], mr: ['सकाळी', 'दुपारी', 'संध्याकाळी'], kn: ['ಬೆಳಿಗ್ಗೆ', 'ಮಧ್ಯಾಹ್ನ', 'ಸಂಜೆ'],
+};
+
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 
@@ -35,8 +43,14 @@ export function chatRoutes({ db, orchestrator, transcribe }) {
     const conv = find(req, res);
     if (!conv) return;
     const afterId = Number(req.query.after || 0);
-    // Tap-to-reply buttons for the open question (idea 11: the two offered days).
-    const offers = conv.state === 'await_date' && conv.status === 'active' ? conv.draft?.offers || [] : [];
+    // Tap-to-reply buttons for the open question: the two offered days (idea 11), then the
+    // time of day, then YES. (On WhatsApp these become its quick-reply buttons, 3 at most.)
+    let suggestions = [];
+    if (conv.status === 'active' && conv.mode !== 'human') {
+      if (conv.state === 'await_date') suggestions = (conv.draft?.offers || []).map((d, i) => `${i + 1} · ${formatDate(d, conv.language)}`);
+      if (conv.state === 'await_slot') suggestions = SLOT_WORDS[conv.language] || SLOT_WORDS.en;
+      if (conv.state === 'await_confirm') suggestions = ['YES'];
+    }
     res.json({
       id: conv.id,
       brand: brandConfig(conv.brand).display_name,
@@ -44,7 +58,7 @@ export function chatRoutes({ db, orchestrator, transcribe }) {
       phone: maskPhone(conv.customer_phone || ''),
       status: conv.status,
       language: conv.language,
-      suggestions: offers.map((d, i) => `${i + 1} · ${formatDate(d, conv.language)}`),
+      suggestions,
       feedback_open: Boolean(conv.feedback_asked_at && !conv.feedback),
       // The customer sees agent, ops and their own messages (not internal system notes).
       messages: db.getMessages(conv.id, { afterId }).map((m) => ({ id: m.id, sender: m.sender, text: m.text, at: m.created_at })),
