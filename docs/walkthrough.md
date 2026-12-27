@@ -13,13 +13,13 @@ Half the score is a 20-minute walkthrough with an AI interviewer. It will ask ho
 Run `npm run dev`, open http://localhost:3000.
 
 1. **Start NDRs.** Click "Message next 5 customers". Each opening is different: unreachable gets "when should we come?", address issues get "please send the full address", not-ordered gets "did you place this order?".
-2. **Customer chat.** On an unreachable one, choose "More → Open customer's view". Type `kal subah nahi, parso shaam`. The bot confirms *day after tomorrow, evening*. Reply `haan`. Done.
-3. **Live console.** The list, metrics and per-brand table update by themselves (the green "Live" badge means server-sent events).
+2. **Customer chat.** On an unreachable one, click **Customer's view ↗** (top right of the chat). Type `kal subah nahi, parso shaam`. The bot confirms *day after tomorrow, evening*. Reply `haan`. Done.
+3. **Live console.** The list, metrics and per-brand table update by themselves (the green dot next to "Live" means server-sent events).
 4. **Write-back proof.** Open *Technical details* under the chat. Show the idempotency key and the trace. With the mock's chaos on, you'll often see "try 1: no clear answer (500)", then "read the shipment back: the change is there, so not resent", then "sorted out". Click **Send it again (to prove it won't double-book)**. The message says it was not sent again and the TMS still shows 1 booking.
 5. **Human takeover.** Click "Take over chat". A yellow line says you're handling the chat, the chat moves to the *Needs you* tab, and the customer sees "a Dellivery team member has joined". Type a reply. Click "Hand back to bot".
 6. **Kill switch + correction** (the role-play, section 4).
 7. **Eval.** `npm run eval:adversarial` (47 hand-written hard cases) and `npm run eval -- --chaos` (300 conversations with random 500s and lost responses). Show `eval/report.md`: accuracy, TMS consistency, and ₹ cost per rescued shipment.
-8. **The newer extras (2 minutes).** In the customer's view: tap **1 · Mon** (the two nearest days), type `evening, and leave it with the guard`, then `yes`. The confirmation carries "📝 Note for the courier", the seller's sign-off, then "Was this chat helpful? 👍/👎". Send a 📍 location far away (it says how many km from the pincode) and a 📷 photo. In the console: the chat details show the note, the map pin and the photo; **See all numbers** shows the charts and the first-message test; **More → Seller settings** sets the assistant's name and sign-off.
+8. **The newer extras (2 minutes).** In the customer's view: tap **1 · Mon** (the two nearest days), type `evening, and leave it with the guard` (or just tap **Evening**), then tap **YES**. The confirmation carries "📝 Note for the courier", the seller's sign-off, then "Was this chat helpful? 👍/👎". Send a 📍 location far away (it says how many km from the pincode) and a 📷 photo. In the console: the chat details show the note, the map pin and the photo; **See all numbers** shows the charts and the first-message test; **More → Seller settings** sets the assistant's name and sign-off.
 9. **Unseen test and load test.** `npm run eval:unseen` (100 chats written later; say the first score honestly: 91%) and `npm run load-test` (1,000 chats at once, 0 double bookings, 0 rate-limit refusals).
 
 ---
@@ -38,7 +38,7 @@ Run `npm run dev`, open http://localhost:3000.
 | Language | `src/agent/language.js` | Detects script (Devanagari, Tamil) and Hinglish/Tanglish words. The language is sticky and only switches on a confident signal, so one English word doesn't flip a Tamil chat. Brands can limit languages. |
 | Decide | `src/agent/policy.js` → `decide()` | A **pure function**: (conversation state, what we understood, brand config, today) → (replies, next state, draft outcome, execute yes/no). No I/O, so it's easy to test and reason about. Checks the date window (today to +3 days, never Sunday: the TMS sandbox rule), brand's allowed actions, missing fields (pincode, landmark), then **always confirms** before executing. |
 | Pincode | `src/agent/pincode.js` | Asks the TMS whether the pincode is serviceable, and falls back to a local list. Invalid → ask again; unserviceable → ask for another address. |
-| Reply text | `src/agent/templates.js` | Every reply in 5 languages, written by a person. `safety.guardReply` blocks refund/discount wording as a last line of defence. |
+| Reply text | `src/agent/templates.js`, `templates-indic.js` | Every reply in 9 languages (the first 5 written by a person, Bengali, Telugu, Marathi and Kannada translated once and committed). `safety.guardReply` blocks refund/discount wording as a last line of defence. |
 | Safety | `src/agent/safety.js` | `maskPii` (phone, email, pincode, house numbers, names) before the LLM and in every log line. `isStop` (STOP, "message mat karo", Tamil equivalents). `isAbusive`. |
 | Write once | `src/tms/writeback.js` | See section 3. |
 | Follow-ups | `src/scheduler.js` | Customer silent → **one** reminder → **one** voice call (if the brand allows) → mark "no response". Skips chats a human has taken over. |
@@ -48,7 +48,7 @@ Run `npm run dev`, open http://localhost:3000.
 | Ops API + console | `src/routes/ops.js`, `public/console/` | List with filters, detail, takeover/release, reminder, voice, kill switch, correction, replay, SSE stream. Plain JS, no build step. |
 | Test hooks | `src/routes/eval.js` | The two contest endpoints, only when `ENABLE_EVAL_HOOKS=true`. They call the same orchestrator as the real chat, so the hidden tests exercise the real code, including the TMS write-back. |
 | Brands | `config/brands.json`, `src/brands.js` | Tone, allowed actions, languages, max reschedule days, voice on/off. The 10 pilot brands all use the defaults today; a brand can turn an action off or shorten the window. |
-| Mock TMS | `mock-tms/app.js` | Stand-in for the sandbox (which wasn't reachable): same chaos (rate limit, random 500s, **lost write responses**), pagination, pincode check. |
+| Mock TMS | `mock-tms/app.js` | A local copy of the hosted sandbox (it wasn't reachable at first), for offline work and chaos tests: same chaos (rate limit, random 500s, **lost write responses**), pagination, pincode check. |
 | Eval | `eval/run.js` | Replays conversations against a fresh mock, checks the outcome **and** the TMS state (no double re-attempts) **and** details (date, slot, pincode, script, no promises). |
 
 ---
@@ -66,7 +66,7 @@ Plus: an in-memory map so two concurrent calls for the same key share one write.
 
 **Corrections** (wrong outcome already written) get `revision 1, 2, …` in the key, so they are *not* deduplicated.
 
-Numbers to quote: in the 300-conversation chaos eval, 0 double bookings, 102 writes reconciled after a lost response, 0 failed.
+Numbers to quote: in the 300-conversation chaos eval, 0 double bookings, 58 writes reconciled after a lost response, 0 failed (`eval/results/pack-local-chaos.md`).
 
 ---
 
@@ -121,7 +121,7 @@ Not built (and why): real payments (the pay link is a test checkout), sending th
 
 **Why not let the LLM handle the whole conversation?** Trust and cost. A wrong reschedule costs ₹150–200 and annoys a customer. Code that decides can be tested; a prompt can only be sampled. The LLM still helps with unusual phrasing.
 
-**What if the LLM is down?** Rules run alone. The eval runs with `--no-llm` too: 99.7% on the 300 samples.
+**What if the LLM is down?** Rules run alone. The eval runs with `--no-llm` too: 100% on the 300 samples. If one Gemini model runs out of its daily allowance, the next one in `GEMINI_FALLBACK_MODELS` answers first.
 
 **How do you stop PII reaching the LLM?** `maskPii` runs on the text before the call (phone → `<PHONE>`, pincode → `<PINCODE>`, house numbers → `<HOUSE_NO>`, emails, the customer's name → `<NAME>`). Pincodes and addresses are parsed locally, never by the LLM. Logs go through the same mask.
 
@@ -135,13 +135,15 @@ Not built (and why): real payments (the pay link is a test checkout), sending th
 
 **What if the TMS loses the response?** Read back before retrying (section 3).
 
-**What if two messages arrive at once?** The same idempotency key and the in-flight map mean one write. The state machine moves to `closed` after executing, so a second "yes" does nothing.
+**What if two messages arrive at once?** The same idempotency key and the in-flight map mean one write. The state machine moves to `closed` after executing, so a second "yes" does nothing. And if two people click "Message next customers" at the same moment, each failed delivery is claimed in the database (`db.claimNdrEvent`) before its first message, so nobody gets two openings.
 
-**How is ₹ cost per rescue calculated?** All spend divided by rescued shipments, including spend on chats that didn't rescue. LLM from real token counts × model price, WhatsApp at ₹0.136 per template (Meta's India utility rate ₹0.115 + GST; replies inside 24 h are free), voice per call. About ₹0.19 per rescue against ₹175 saved.
+**What did your last check find?** Three real bugs, each with a test or a re-run: two starts at the same moment could message one customer twice (now claimed first); the test pay page opened for any tracking number (now only from the chat's private link, and only if the customer chose to pay online); and `render.yaml` pointed at an old TMS address that no longer answers. Plus one finding from testing: the free Gemini allowance runs out after 500 calls a day, so a backup model now answers.
+
+**How is ₹ cost per rescue calculated?** All spend divided by rescued shipments, including spend on chats that didn't rescue. LLM from real token counts × model price, WhatsApp at ₹0.136 per template (Meta's India utility rate ₹0.115 + GST; replies inside 24 h are free), voice per call. About ₹0.25 per rescue against ₹175 saved.
 
 **How did you test it?** On the organisers' pilot pack: each of the 300 labelled conversations gets a fresh NDR in the hosted sandbox (`POST /v1/sandbox/ndr`), the agent talks, and the eval checks the gold outcome against what the TMS shows afterwards. The first run scored 80%; every miss became a rule plus a test, and it is now 100% on the live sandbox (rules only and with Gemini). A separate adversarial set of 47 hard cases checks we didn't just fit the pack.
 
-**What would you do next with more time?** Real WhatsApp adapter, console login, Postgres + job queue, LLM-polished replies behind an A/B flag, and learning per pincode which slots actually deliver.
+**What would you do next with more time?** Real WhatsApp adapter, Postgres + job queue, LLM-polished replies behind an A/B flag, and learning per pincode which slots actually deliver.
 
 **What's the weakest part?** Rule coverage for unusual phrasing when the LLM is off: the pack's 300 chats are fairly templated, so real customers will say things it hasn't seen. The LLM covers that, and the first week's misses go back into the rules and the eval.
 
@@ -152,9 +154,10 @@ Not built (and why): real payments (the pay link is a test checkout), sending th
 - 18% COD first-attempt failure, ₹150–200 per RTO (we use ₹175).
 - 9 languages: English, Hindi (Devanagari), Hinglish, Tamil (script), Tanglish, plus Bengali, Telugu, Marathi, Kannada.
 - Reschedule window: today to +3 days, never Sunday (the sandbox returns 422 BAD_DATE otherwise). A brand can only shorten it.
-- 300-conversation chaos eval: 99.7% outcome accuracy, 100% TMS consistency, 0 double bookings.
+- 300-conversation chaos eval: 100% outcome accuracy, 100% TMS consistency, 0 double bookings.
+- Judge-style check (only the two test hooks, judged by what the live TMS shows): 279 of 279 right.
 - Adversarial set: 47 cases, 82% on first run, now 100%.
-- ₹0.19 all-in cost per rescue (₹0.01 of it LLM).
-- 56 automated tests.
+- About ₹0.25 all-in cost per rescue (₹0.01 of it LLM).
+- 60 automated tests.
 - Unseen set: 100 new chats, 91% on the first run with Gemini (87% rules only), 99% now.
 - Load test: 1,000 chats at once, 4,000 requests, 0 failed, 0 double bookings; median reply 1.3 s.

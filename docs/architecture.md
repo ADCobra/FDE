@@ -56,19 +56,20 @@ The TMS sometimes applies a write and then loses the response. A blind retry wou
 | `src/agent/templates-indic.js` | Bengali, Telugu, Marathi and Kannada wording (made by `scripts/translate-templates.js`) |
 | `src/agent/geo.js` | Map pin vs pincode area (distance check) |
 | `src/agent/experiments.js` | A/B test of the first message |
-| `src/agent/llm.js` | Claude structured extraction on masked text, cost in ₹ |
+| `src/agent/llm.js` | Structured extraction on masked text with Gemini (backup models when one runs out of allowance) or Claude, also voice notes to text; cost in ₹ |
 | `src/agent/policy.js` | Deterministic conversation state machine |
 | `src/agent/templates.js` | Every reply in en / hi / hinglish / ta / tanglish |
 | `src/agent/safety.js` | PII masking, STOP, abuse, no-promise guard |
-| `src/agent/pincode.js` | Pincode validity and serviceability |
+| `src/agent/pincode.js` | Pincode validity and serviceability (the TMS answer is kept for 6 hours) |
 | `src/agent/orchestrator.js` | Glue: start, handle message, execute, follow-ups, ops actions |
 | `src/scheduler.js` | One reminder, one voice call, then no_response; first messages held by quiet hours; delivery-day reminders; Monday seller emails |
 | `src/reports.js` | Weekly seller report (page and .eml) |
 | `src/auth.js` | Console password, signed cookie, login rate limit |
 | `src/channels/voice.js` | Twilio call with keypad, or simulated |
-| `src/ingest.js` | NDR polling and queue |
+| `src/ingest.js` | NDR polling and queue; each event is claimed before its first message, so two starts at once never message a customer twice |
 | `src/metrics.js` | Ops metrics and ₹ per rescue |
-| `src/routes/*.js` | Eval hooks, chat (text, voice, location, photo), ops API, test pay page, webhook, voice callback |
+| `src/routes/*.js` | Eval hooks, chat (text, voice, location, photo, one-tap answers), ops API, test pay page (opened by the chat's private id, only for a prepaid choice), webhook, voice callback |
+| `public/` | The four screens (console, customer chat, sign-in, pay), plain HTML and JS with no build step; one shared style sheet, `public/assets/theme.css` |
 | `scripts/load-test.js` | 1,000 chats at once; the rate limit on one key |
 | `mock-tms/` | Local TMS with rate limit, 500s, lost responses |
 | `eval/run.js` | Replays sample conversations, checks outcome and TMS state |
