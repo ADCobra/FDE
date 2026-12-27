@@ -1,20 +1,36 @@
-# One-click deploy on Render (render.com). Set the secret values in the dashboard.
+# One-click deploy on Render (render.com): New -> Blueprint -> this repo.
+# Values marked "sync: false" are secrets: Render asks for them when you create the service.
+#
+# The free plan is fine to try the app, but it sleeps after 15 minutes without visitors
+# (the next visit waits about a minute) and it forgets the database when it sleeps.
+# For judging, switch "plan" to starter and uncomment the disk and the three *_DIR/DB_PATH
+# lines, so chats survive restarts.
 services:
   - type: web
     name: dellivery-ndr-rescue
     runtime: docker
     plan: free
     healthCheckPath: /health
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
     envVars:
       - key: TMS_BASE_URL
-        value: https://d1koyi9gmfyw6w.cloudfront.net
+        value: https://d2fx6o52qv8n2b.cloudfront.net
       - key: ENABLE_EVAL_HOOKS
         value: "true"
-      - key: PUBLIC_URL
+      - key: PUBLIC_URL          # the service's own address, e.g. https://dellivery-ndr-rescue.onrender.com
         sync: false
-      - key: TMS_API_KEY
+      - key: OPS_PASSWORD        # password for the ops console
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: LLM_MODEL
-        value: claude-opus-5-5
+      - key: TMS_API_KEY         # optional: leave empty and the app makes its own sandbox key
+        sync: false
+      # - key: DB_PATH
+      #   value: /var/data/app.db
+      # - key: UPLOAD_DIR
+      #   value: /var/data/uploads
+      # - key: OUTBOX_DIR
+      #   value: /var/data/outbox

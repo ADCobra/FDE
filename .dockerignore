@@ -1,5 +1,11 @@
+# Kept out of the Docker image (same idea as .gitignore): secrets, local data and test reports.
 node_modules
 .env
-data/*.db*
-eval/report.*
 .git
+.DS_Store
+data/*.db*
+data/uploads/
+data/outbox/
+data/mock-tms-tenants.json
+eval/report.*
+eval/report-*
