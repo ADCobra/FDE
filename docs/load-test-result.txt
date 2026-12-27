@@ -1,0 +1,27 @@
+Part 1: 1000 chats at once, mock TMS chaos on (8% errors, 15% lost write replies)…
+{
+  chats_started: 1000,
+  http_requests: 4000,
+  failed_requests: 0,
+  errors: {},
+  deliveries_booked: 1000,
+  double_bookings: 0,
+  chats_resolved: 1000,
+  tms_requests: 4583,
+  seconds: 5.6,
+  latency_ms: { p50: 1186, p95: 2112, max: 4105 }
+}
+
+Part 2: 60 chats at once on one key, limit 30 calls per 3 s window…
+{
+  chats: 60,
+  tms_requests: 240,
+  tms_refused_429: 0,
+  failed_requests: 0,
+  deliveries_booked: 60,
+  double_bookings: 0,
+  seconds: 21.3,
+  fastest_possible_seconds: 21
+}
+
+PASS: 1000 chats at once, 0 failed requests, 0 double bookings; rate limit: 0 refusals from the TMS.

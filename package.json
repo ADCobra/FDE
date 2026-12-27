@@ -12,7 +12,8 @@
     "eval": "node eval/run.js",
     "eval:adversarial": "node eval/run.js --file eval/adversarial.json",
     "eval:live": "node eval/run.js --live",
-    "eval:unseen": "node eval/run.js --file eval/unseen.json --out eval/report-unseen"
+    "eval:unseen": "node eval/run.js --file eval/unseen.json --out eval/report-unseen",
+    "load-test": "node scripts/load-test.js"
   },
   "license": "MIT",
   "type": "module",

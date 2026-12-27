@@ -57,7 +57,7 @@ export class TmsClient {
   // One HTTP attempt. Returns parsed JSON for 2xx, throws TmsError otherwise.
   async sendOnce(method, path, { body, headers = {}, query, background = false } = {}) {
     // Background reads leave a third of the per-minute budget free for people.
-    await this.limiter.acquire(this.apiKey, { reserve: background ? Math.ceil(this.limiter.limit / 3) : 0 });
+    const done = await this.limiter.acquire(this.apiKey, { reserve: background ? Math.ceil(this.limiter.limit / 3) : 0 });
     const url = new URL(this.baseUrl + path);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null) url.searchParams.set(k, v);
     this.stats.requests++;
@@ -74,8 +74,10 @@ export class TmsClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
+      done?.();
       throw new TmsError(`network error: ${err.message}`, { kind: 'ambiguous' });
     }
+    done?.(); // the TMS has answered: count this call from now (see rateLimiter.js)
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }

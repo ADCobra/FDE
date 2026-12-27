@@ -26,6 +26,7 @@ const err = (res, status, code, message) => res.status(status).json({ error: { c
 export function createMockTms(options = {}) {
   const opts = {
     rateLimitPerMin: 30,
+    rateWindowMs: 60_000, // the limit is per minute; the load test shrinks the window to run faster
     errorRate: 0.08, // chance any request returns 500 before doing anything
     lostWriteRate: 0.15, // chance a successful write still returns 500
     maxPerPage: 50,
@@ -35,6 +36,7 @@ export function createMockTms(options = {}) {
     ...options,
   };
   const seedEvents = opts.seedEvents || loadPackEvents(opts.seedFile);
+  const stats = { requests: 0, rateLimited: 0 }; // counted for the load test
 
   // tenants: apiKey -> { shipments: Map(awb -> shipment), events: [ndr event], writes: [] }
   const tenants = new Map();
@@ -73,9 +75,11 @@ export function createMockTms(options = {}) {
     const tenant = tenants.get(key);
     if (!tenant) return err(res, 401, 'UNAUTHORIZED', 'Missing or invalid API key');
     const now = Date.now();
-    tenant.hits = tenant.hits.filter((t) => now - t < 60_000);
+    stats.requests++;
+    tenant.hits = tenant.hits.filter((t) => now - t < opts.rateWindowMs);
     if (tenant.hits.length >= opts.rateLimitPerMin) {
-      const retryAfter = Math.ceil((60_000 - (now - tenant.hits[0])) / 1000);
+      stats.rateLimited++;
+      const retryAfter = Math.ceil((opts.rateWindowMs - (now - tenant.hits[0])) / 1000);
       res.set('Retry-After', String(retryAfter));
       return err(res, 429, 'RATE_LIMITED', '30 requests per minute per key');
     }
@@ -215,7 +219,7 @@ export function createMockTms(options = {}) {
     res.status(201).json(e);
   });
 
-  return { app, tenants, createTenant, options: opts };
+  return { app, tenants, createTenant, options: opts, stats };
 }
 
 const DOCS = `Dellivery TMS API (local mock of the sandbox)

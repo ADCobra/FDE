@@ -18,7 +18,8 @@ if (!opsPassword) {
 }
 const { app, scheduler, ingestor } = createApp({ db, opsPassword });
 
-app.listen(config.port, () => {
+// backlog: how many new connections may wait to be accepted during a burst (the OS may cap it).
+app.listen({ port: config.port, backlog: 1024 }, () => {
   log.info('NDR Rescue running', {
     url: config.publicUrl,
     tms: config.tms.baseUrl,
