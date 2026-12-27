@@ -234,6 +234,28 @@ const looksLikeAddress = (text) => LEX.address.test(text) && /\d/.test(text);
  * answers: in await_landmark any text is the landmark, in await_address any
  * longer text is the address.
  */
+// ---------- notes for the courier (idea 4) ----------
+// "leave it with the guard", "call before coming", "guard ko de dena", "aane se pehle call karna".
+// We keep the customer's own words (the sentence that holds the instruction), so the
+// courier reads exactly what they asked for.
+const COURIER_NOTE = lexicon(
+  ['leave (?:it |the parcel |the package )?(?:with|at|outside|near) (?:the |my )?\\w+', 'hand (?:it )?(?:over )?to (?:the |my )?\\w+', 'give (?:it )?to (?:the |my )?(?:guard|security|watchman|neighbou?r|reception\\w*|mother|father|wife|husband|son|daughter)',
+    'call (?:me )?(?:before|when) (?:coming|arriving|you come|you arrive|reaching|you reach)', 'call (?:me )?(?:once|after) (?:you )?(?:reach|arrive)\\w*', 'ring (?:the )?(?:door ?)?bell', "don'?t ring", 'do not ring', 'knock',
+    'gate (?:no\\.?|number) ?\\d+', 'back (?:gate|door|entrance)', 'use the \\w+ (?:gate|entrance|lift)',
+    'guard ko de\\w*', 'security ko de\\w*', 'watchman ko de\\w*', 'padosi ko de\\w*', 'neighbou?r ko de\\w*', 'aane se pehle (?:call|phone) kar\\w*', 'pahunch ?kar (?:call|phone) kar\\w*', 'bell mat baja\\w*', 'gate pe (?:chhod|rakh)\\w*',
+    'watchman kitta (?:kudunga|kodunga)', 'guard kitta (?:kudunga|kodunga)', 'varradhukku munnadi call pannunga', 'vara munnadi call pannunga'],
+  ['गार्ड को दे', 'चौकीदार को दे', 'पड़ोसी को दे', 'आने से पहले फ़ोन', 'आने से पहले फोन', 'आने से पहले कॉल', 'घंटी मत', 'वாட்ச்மேனிடம் கொடு', 'காவலாளியிடம் கொடு', 'வருவதற்கு முன் அழை', 'வருவதற்கு முன் கால்']);
+
+/** The customer's instruction for the courier, in their own words, or null. */
+export function extractCourierNote(text) {
+  const raw = String(text || '').trim();
+  if (!COURIER_NOTE.test(raw)) return null;
+  // Keep only the sentence (or comma part) that holds the instruction.
+  const parts = raw.split(/(?<=[.!?।])\s+|\s*[,;]\s*|\s+(?:and|aur|but|lekin|also)\s+/i).filter(Boolean);
+  const hit = parts.filter((p) => COURIER_NOTE.test(p)).join(', ') || raw;
+  return hit.replace(/^(?:(?:and|also|please|pls|plz)\s+)+/i, '').trim().slice(0, 140);
+}
+
 export function understandRules(text, ctx = {}) {
   const raw = String(text || '').trim();
   const t = raw.toLowerCase();
@@ -286,6 +308,11 @@ export function understandRules(text, ctx = {}) {
   else if (LEX.reschedule.test(t)) u.intent = 'reschedule';
   else if (LEX.offTopic.test(t) || (/\?\s*$/.test(t) && !LEX.reschedule.test(t))) u.intent = 'off_topic';
   else if (LEX.greeting.test(t)) u.intent = 'greeting';
+
+  // "Call me before coming" is a note for the courier, not a request to talk to a person.
+  u.courierNote = extractCourierNote(raw);
+  if (u.courierNote && u.intent === 'human' && !LEX.human.test(t.replace(u.courierNote.toLowerCase(), ''))) u.intent = null;
+  if (u.courierNote && !u.intent && (u.date || u.slot)) u.intent = 'reschedule';
 
   u.paysCash = LEX.cash.test(t) && !LEX.prepaid.test(t);
   u.wantsHuman = u.intent === 'human';

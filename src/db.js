@@ -92,6 +92,26 @@ CREATE TABLE IF NOT EXISTS kv (
 );
 `;
 
+// Columns added after the first version. Older databases get them on start-up
+// (SQLite has no "ADD COLUMN IF NOT EXISTS", so we check the table first).
+const ADDED_COLUMNS = {
+  conversations: {
+    variant: 'TEXT',              // A/B wording test: which opening this customer got (A or B)
+    feedback: 'TEXT',             // 'up' | 'down' from the end-of-chat question
+    feedback_asked_at: 'TEXT',
+    day_reminder_at: 'TEXT',      // morning reminder on the booked delivery day
+    scheduled_for: 'TEXT',        // quiet hours: the first message waits until this time
+    paid_at: 'TEXT',              // pay-now link used (test payments only)
+    previous_id: 'TEXT',          // a new chat after the second delivery try also failed
+  },
+};
+function migrate(db) {
+  for (const [table, cols] of Object.entries(ADDED_COLUMNS)) {
+    const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [name, type] of Object.entries(cols)) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
+}
+
 const nowIso = () => new Date().toISOString();
 const json = (v) => JSON.stringify(v ?? null);
 const parse = (s, fallback = null) => { try { return s == null ? fallback : JSON.parse(s); } catch { return fallback; } };
@@ -107,6 +127,7 @@ export function openDb(file = ':memory:') {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrate(db);
 
   // Emits 'change' { conversationId, kind } after every write, so the ops
   // console can update live over server-sent events (routes/ops.js /stream).
@@ -121,9 +142,10 @@ export function openDb(file = ':memory:') {
     // ---------- conversations ----------
     createConversation(c) {
       const t = nowIso();
-      db.prepare(`INSERT INTO conversations (id, awb, tms_key_hash, brand, reason, reason_code, ndr_attempt, language, state, status, mode, channel, draft, shipment, customer_phone, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'agent', ?, ?, ?, ?, ?, ?)`)
-        .run(c.id, c.awb, c.tmsKeyHash, c.brand, c.reason, c.reasonCode, c.ndrAttempt || 1, c.language, c.state, c.channel || 'webchat', json(c.draft || {}), json(c.shipment), c.customerPhone || null, t, t);
+      db.prepare(`INSERT INTO conversations (id, awb, tms_key_hash, brand, reason, reason_code, ndr_attempt, language, state, status, mode, channel, draft, shipment, customer_phone, created_at, updated_at, variant, scheduled_for, previous_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'agent', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(c.id, c.awb, c.tmsKeyHash, c.brand, c.reason, c.reasonCode, c.ndrAttempt || 1, c.language, c.state, c.status || 'active', c.channel || 'webchat', json(c.draft || {}), json(c.shipment), c.customerPhone || null, t, t,
+          c.variant || null, c.scheduledFor || null, c.previousId || null);
       changed(c.id, 'conversation');
       return repo.getConversation(c.id);
     },
@@ -156,6 +178,19 @@ export function openDb(file = ':memory:') {
     listAwaitingCustomer() {
       return db.prepare(`SELECT * FROM conversations WHERE status = 'active' AND mode = 'agent'
         AND last_agent_at IS NOT NULL AND (last_customer_at IS NULL OR last_customer_at < last_agent_at)`).all().map(rowToConversation);
+    },
+
+    /** Chats whose first message waits for the end of quiet hours. */
+    listScheduledDue(nowIsoStr) {
+      return db.prepare(`SELECT * FROM conversations WHERE status = 'scheduled' AND scheduled_for <= ?`).all(nowIsoStr).map(rowToConversation);
+    },
+    /** Booked deliveries for `date` that haven't had their morning reminder. */
+    listDeliveriesOn(date) {
+      return db.prepare(`SELECT * FROM conversations WHERE status = 'resolved' AND day_reminder_at IS NULL AND json_extract(outcome, '$.date') = ?`).all(date).map(rowToConversation);
+    },
+    /** The latest finished chat for this shipment (to spot a second failed try). */
+    findLastConversation(awb, tmsKeyHash) {
+      return rowToConversation(db.prepare('SELECT * FROM conversations WHERE awb = ? AND tms_key_hash = ? ORDER BY created_at DESC LIMIT 1').get(awb, tmsKeyHash));
     },
 
     // ---------- messages ----------

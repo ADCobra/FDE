@@ -93,8 +93,8 @@ test('COD customer switches to prepaid in Tamil', async () => {
   const r1 = await say(body.conversation_id, 'நான் ஆன்லைனில் பணம் செலுத்துகிறேன்');
   assert.match(r1, /ஆம்|ஆமாம்/); // confirmation asked in Tamil; the TMS sends the payment link
   const r2 = await say(body.conversation_id, 'சரி');
-  assert.match(r2, /pay\.dellivery\.example/); // the TMS's own payment link
-  assert.equal(shipment(awb).payment_mode, 'PREPAID_PENDING');
+  assert.match(r2, /\/pay\/DLV/); // our test checkout page (no real payment provider yet)
+  assert.equal(shipment(awb).payment_mode, 'PREPAID_PENDING'); // the TMS has the switch
 });
 
 test('STOP opts out and the agent goes silent', async () => {

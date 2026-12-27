@@ -13,6 +13,12 @@ const ZONES = { 1: 'North (Delhi, HR, PB, HP, J&K)', 2: 'North (UP, UK)', 3: 'We
 export const isValidPincode = (pin) => /^[1-8]\d{5}$/.test(String(pin || ''));
 export const pincodeZone = (pin) => ZONES[String(pin)[0]] || null;
 
+/** Quick check without calling the TMS: 'ok' | 'unserviceable' | 'invalid'. */
+export function localPincodeStatus(pin) {
+  if (!isValidPincode(pin)) return 'invalid';
+  return LOCAL_UNSERVICEABLE.some((p) => String(pin).startsWith(p)) ? 'unserviceable' : 'ok';
+}
+
 /** Returns 'ok' | 'unserviceable' | 'invalid'. */
 export async function checkPincode(pin, tms) {
   if (!isValidPincode(pin)) return 'invalid';

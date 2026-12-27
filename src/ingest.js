@@ -30,17 +30,34 @@ export function createIngestor({ db, orchestrator }) {
     const tms = await client();
     let seen = 0;
     let added = 0;
+    const repeats = [];
     for await (const event of tms.paginate('/v1/ndr', { query: { status: 'open' }, maxPages, background: true })) {
       seen++;
-      if (db.insertNdrEvent(event)) added++;
+      if (db.insertNdrEvent(event)) {
+        added++;
+        if (isRepeatFailure(event)) repeats.push(event);
+      }
     }
+    // The second try failed too (idea 12): don't wait for someone to click, start the new chat now.
+    for (const event of repeats) await startOne(db.listNdrEvents({ pending: true, limit: 100000 }).find((r) => r.event_id === (event.ndr_id || event.event_id)));
     db.setKv('last_poll_at', new Date().toISOString());
     log.info('ndr poll done', { seen, added });
     return { seen, added };
   }
 
   function receive(event) {
-    return db.insertNdrEvent(event);
+    const added = db.insertNdrEvent(event);
+    if (added && isRepeatFailure(event)) {
+      const row = db.listNdrEvents({ pending: true, limit: 100000 }).find((r) => r.event_id === (event.ndr_id || event.event_id));
+      startOne(row).catch((err) => log.error('could not start repeat chat', { awb: event.awb, error: err.message }));
+    }
+    return added;
+  }
+
+  /** True when we already rescued this shipment once and this NDR is a later attempt. */
+  function isRepeatFailure(event) {
+    const last = db.listConversations({ q: event.awb, limit: 1 })[0];
+    return Boolean(last && last.awb === event.awb && last.status === 'resolved' && (event.attempt_no || 1) > (last.ndr_attempt || 1));
   }
 
   /** Starts conversations for the next `count` queued NDR events. */
@@ -49,17 +66,27 @@ export function createIngestor({ db, orchestrator }) {
     const tms = await client();
     const started = [];
     for (const row of db.listNdrEvents({ pending: true, limit: count })) {
-      try {
-        const shipmentRaw = row.raw.shipment || (await tms.getShipment(row.awb));
-        db.addTimeline(row.awb, null, 'ndr_received', { event_id: row.event_id, reason_code: row.reason_code });
-        const { conversation, skipped } = orchestrator.startConversation({ shipmentRaw, ndrEvent: row.raw, apiKey });
-        db.linkNdrEvent(row.event_id, conversation?.id || skipped || 'skipped');
-        if (conversation) started.push(conversation.id);
-      } catch (err) {
-        log.error('could not start conversation', { awb: row.awb, error: err.message });
-      }
+      const id = await startOne(row, { apiKey, tms });
+      if (id) started.push(id);
     }
     return started;
+  }
+
+  /** Starts the chat for one stored NDR event. Chats we start ourselves respect quiet hours. */
+  async function startOne(row, { apiKey, tms } = {}) {
+    if (!row) return null;
+    try {
+      apiKey ||= await ownApiKey();
+      tms ||= await client();
+      const shipmentRaw = row.raw.shipment || (await tms.getShipment(row.awb));
+      db.addTimeline(row.awb, null, 'ndr_received', { event_id: row.event_id, reason_code: row.reason_code });
+      const { conversation, skipped } = orchestrator.startConversation({ shipmentRaw, ndrEvent: row.raw, apiKey, respectQuietHours: true });
+      db.linkNdrEvent(row.event_id, conversation?.id || skipped || 'skipped');
+      return conversation?.id || null;
+    } catch (err) {
+      log.error('could not start conversation', { awb: row.awb, error: err.message });
+      return null;
+    }
   }
 
   return {

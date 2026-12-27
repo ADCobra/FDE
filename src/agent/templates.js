@@ -303,6 +303,120 @@ const T = {
   },
 };
 
+// ---------- added for the 17 improvements ----------
+Object.assign(T, {
+  // Brand voice (idea 8): a seller can give the assistant a name.
+  greet_named_friendly: {
+    en: "Hi {name} 👋 I'm {botName}.", hinglish: 'Hi {name} 👋 Main {botName} hoon.', hi: 'नमस्ते {name} जी 🙏 मैं {botName} हूँ।', ta: 'வணக்கம் {name} 🙏 நான் {botName}.', tanglish: 'Vanakkam {name} 🙏 Naan {botName}.',
+  },
+  greet_named_formal: {
+    en: "Dear {name}, I'm {botName}.", hinglish: 'Namaste {name} ji, main {botName} hoon.', hi: 'नमस्ते {name} जी, मैं {botName} हूँ।', ta: 'வணக்கம் {name}, நான் {botName}.', tanglish: 'Vanakkam {name}, naan {botName}.',
+  },
+  // A/B test version B (idea 7): a gentle nudge to reply soon.
+  urgency_line: {
+    en: "Please reply soon, so we can deliver it before it's sent back to the seller.",
+    hinglish: 'Kripya jaldi reply karein, taaki seller ko wapas jaane se pehle hum ise deliver kar sakein.',
+    hi: 'कृपया जल्दी जवाब दें, ताकि विक्रेता को वापस जाने से पहले हम इसे डिलीवर कर सकें।',
+    ta: 'விற்பனையாளருக்குத் திரும்பிச் செல்லும் முன் டெலிவரி செய்ய, தயவுசெய்து விரைவில் பதில் அனுப்புங்கள்.',
+    tanglish: 'Seller-ku thirumbi pogaradhukku munnadi deliver panna, seekiram reply pannunga.',
+  },
+  // Real delivery days (idea 11): the two nearest days the courier can come.
+  offer_days: {
+    en: 'Reply 1 for {day1} or 2 for {day2}, or tell us another day.',
+    hinglish: '{day1} ke liye 1 likhein, {day2} ke liye 2, ya koi aur din batayein.',
+    hi: '{day1} के लिए 1 लिखें, {day2} के लिए 2, या कोई और दिन बताइए।',
+    ta: '{day1} என்றால் 1, {day2} என்றால் 2 அனுப்புங்கள், அல்லது வேறு நாளைச் சொல்லுங்கள்.',
+    tanglish: '{day1}-ku 1, {day2}-ku 2 anuppunga, illa vera naal sollunga.',
+  },
+  // Courier notes (idea 4).
+  courier_note_line: {
+    en: '\n📝 Note for the courier: {note}', hinglish: '\n📝 Courier ke liye note: {note}', hi: '\n📝 कूरियर के लिए नोट: {note}', ta: '\n📝 கூரியருக்கான குறிப்பு: {note}', tanglish: '\n📝 Courier-ku note: {note}',
+  },
+  note_saved: {
+    en: 'Noted 📝 We\'ll pass this to the courier: "{note}"',
+    hinglish: 'Note kar liya 📝 Courier ko bata denge: "{note}"',
+    hi: 'नोट कर लिया 📝 हम कूरियर को बता देंगे: "{note}"',
+    ta: 'குறித்துக்கொண்டோம் 📝 கூரியரிடம் சொல்கிறோம்: "{note}"',
+    tanglish: 'Note pannitom 📝 Courier kitta solrom: "{note}"',
+  },
+  // Pay-now link (idea 5). Test payments only.
+  payment_received: {
+    en: 'Payment of ₹{amount} received ✅ (test payment). No cash needed: the courier will deliver on the next run.',
+    hinglish: '₹{amount} ka payment mil gaya ✅ (test payment). Cash ki zarurat nahi: courier agle round mein deliver karega.',
+    hi: '₹{amount} का भुगतान मिल गया ✅ (टेस्ट भुगतान)। नकद की ज़रूरत नहीं: कूरियर अगले राउंड में डिलीवर करेगा।',
+    ta: '₹{amount} பணம் கிடைத்தது ✅ (சோதனை கட்டணம்). பணம் தேவையில்லை: அடுத்த சுற்றில் கூரியர் டெலிவரி செய்வார்.',
+    tanglish: '₹{amount} payment kidaichadhu ✅ (test payment). Cash venam: adutha round-la courier deliver pannuvaanga.',
+  },
+  // Voice notes (idea 1).
+  voice_failed: {
+    en: "Sorry, I couldn't make out that voice note. Could you type your reply?",
+    hinglish: 'Maaf kijiye, voice note samajh nahi aaya. Kya aap likh kar bata sakte hain?',
+    hi: 'माफ़ कीजिए, वॉइस नोट समझ नहीं आया। क्या आप लिखकर बता सकते हैं?',
+    ta: 'மன்னிக்கவும், அந்த குரல் செய்தி புரியவில்லை. தட்டச்சு செய்து அனுப்ப முடியுமா?',
+    tanglish: 'Sorry, andha voice note puriyala. Type panni anuppa mudiyuma?',
+  },
+  // Location pin (idea 2).
+  location_ok: {
+    en: "Thanks, got your location 📍 It matches pincode {pincode}. We'll share the pin with the courier.",
+    hinglish: 'Shukriya, location mil gayi 📍 Yeh pincode {pincode} se match karti hai. Hum pin courier ko bhej denge.',
+    hi: 'धन्यवाद, लोकेशन मिल गई 📍 यह पिनकोड {pincode} से मेल खाती है। हम पिन कूरियर को भेज देंगे।',
+    ta: 'நன்றி, உங்கள் இருப்பிடம் கிடைத்தது 📍 இது பின்கோடு {pincode} உடன் பொருந்துகிறது. பின்னை கூரியருக்கு அனுப்புகிறோம்.',
+    tanglish: 'Nandri, location kidaichadhu 📍 Idhu pincode {pincode} oda match aagudhu. Pin-a courier-ku anuppurom.',
+  },
+  location_far: {
+    en: 'Thanks for the location 📍 It looks about {km} km from pincode {pincode}. If the parcel should go to this new place, please send its full address with the pincode.',
+    hinglish: 'Location ke liye shukriya 📍 Yeh pincode {pincode} se lagbhag {km} km door lagti hai. Agar parcel is nayi jagah bhejna hai, toh poora address pincode ke saath bhejein.',
+    hi: 'लोकेशन के लिए धन्यवाद 📍 यह पिनकोड {pincode} से लगभग {km} किमी दूर लगती है। अगर पार्सल इस नई जगह भेजना है, तो पिनकोड के साथ पूरा पता भेजें।',
+    ta: 'இருப்பிடத்திற்கு நன்றி 📍 இது பின்கோடு {pincode} இலிருந்து சுமார் {km} கி.மீ தொலைவில் உள்ளது. பார்சல் இந்த புதிய இடத்திற்குச் செல்ல வேண்டுமென்றால், பின்கோடுடன் முழு முகவரியை அனுப்புங்கள்.',
+    tanglish: 'Location-ku nandri 📍 Idhu pincode {pincode}-la irundhu sumaar {km} km dhooram. Parcel indha pudhu idathukku poganum-na, pincode oda full address anuppunga.',
+  },
+  location_unknown: {
+    en: "Thanks, got your location 📍 We'll share the pin with the courier.",
+    hinglish: 'Shukriya, location mil gayi 📍 Hum pin courier ko bhej denge.',
+    hi: 'धन्यवाद, लोकेशन मिल गई 📍 हम पिन कूरियर को भेज देंगे।',
+    ta: 'நன்றி, உங்கள் இருப்பிடம் கிடைத்தது 📍 பின்னை கூரியருக்கு அனுப்புகிறோம்.',
+    tanglish: 'Nandri, location kidaichadhu 📍 Pin-a courier-ku anuppurom.',
+  },
+  // Doorstep photo (idea 3).
+  photo_received: {
+    en: "Thanks for the photo 📷 We'll share it with the courier so they can find your place.",
+    hinglish: 'Photo ke liye shukriya 📷 Hum ise courier ko bhej denge taaki woh aapki jagah dhoondh sake.',
+    hi: 'फ़ोटो के लिए धन्यवाद 📷 हम इसे कूरियर को भेज देंगे ताकि वह आपकी जगह ढूँढ सके।',
+    ta: 'புகைப்படத்திற்கு நன்றி 📷 உங்கள் இடத்தைக் கண்டுபிடிக்க கூரியருக்கு அனுப்புகிறோம்.',
+    tanglish: 'Photo-ku nandri 📷 Ungal idatha kandupidikka courier-ku anuppurom.',
+  },
+  // End-of-chat feedback (idea 10).
+  feedback_ask: {
+    en: 'Was this chat helpful? Reply 👍 or 👎', hinglish: 'Kya yeh chat madadgar thi? 👍 ya 👎 bhejein', hi: 'क्या यह चैट मददगार रही? 👍 या 👎 भेजें', ta: 'இந்த உரையாடல் உதவியாக இருந்ததா? 👍 அல்லது 👎 அனுப்புங்கள்', tanglish: 'Indha chat help-a irundhudha? 👍 illa 👎 anuppunga',
+  },
+  feedback_thanks: {
+    en: 'Thank you for the feedback 🙏', hinglish: 'Feedback ke liye shukriya 🙏', hi: 'आपकी राय के लिए धन्यवाद 🙏', ta: 'உங்கள் கருத்துக்கு நன்றி 🙏', tanglish: 'Feedback-ku nandri 🙏',
+  },
+  // Delivery-day reminder (idea 12).
+  day_reminder_cod: {
+    en: 'Good morning {name} ☀️ Your {brand} order (AWB {awb}) is coming today, {slot}. Please keep ₹{amount} ready.',
+    hinglish: 'Good morning {name} ☀️ Aapka {brand} order (AWB {awb}) aaj {slot} aayega. Kripya ₹{amount} ready rakhein.',
+    hi: 'सुप्रभात {name} जी ☀️ आपका {brand} ऑर्डर (AWB {awb}) आज {slot} आएगा। कृपया ₹{amount} तैयार रखें।',
+    ta: 'காலை வணக்கம் {name} ☀️ உங்கள் {brand} ஆர்டர் (AWB {awb}) இன்று {slot} வரும். ₹{amount} தயாராக வைத்திருங்கள்.',
+    tanglish: 'Good morning {name} ☀️ Ungal {brand} order (AWB {awb}) inniku {slot} varum. ₹{amount} ready-a vechirunga.',
+  },
+  day_reminder_prepaid: {
+    en: 'Good morning {name} ☀️ Your {brand} order (AWB {awb}) is coming today, {slot}.',
+    hinglish: 'Good morning {name} ☀️ Aapka {brand} order (AWB {awb}) aaj {slot} aayega.',
+    hi: 'सुप्रभात {name} जी ☀️ आपका {brand} ऑर्डर (AWB {awb}) आज {slot} आएगा।',
+    ta: 'காலை வணக்கம் {name} ☀️ உங்கள் {brand} ஆர்டர் (AWB {awb}) இன்று {slot} வரும்.',
+    tanglish: 'Good morning {name} ☀️ Ungal {brand} order (AWB {awb}) inniku {slot} varum.',
+  },
+  // A new chat after the second delivery try also failed (idea 12).
+  opening_retry: {
+    en: "{greet} We tried again to deliver your {brand} order (AWB {awb}, ₹{amount}) but it didn't work out, sorry about that. When should we try once more? Reply with a day and time.",
+    hinglish: '{greet} Humne aapka {brand} order (AWB {awb}, ₹{amount}) dobara deliver karne ki koshish ki, par nahi ho paya, maaf kijiye. Ek baar aur kab aayein? Din aur time batayein.',
+    hi: '{greet} हमने आपका {brand} ऑर्डर (AWB {awb}, ₹{amount}) दोबारा पहुँचाने की कोशिश की, पर नहीं हो पाया, माफ़ कीजिए। हम एक बार और कब आएँ? दिन और समय बताइए।',
+    ta: '{greet} உங்கள் {brand} ஆர்டரை (AWB {awb}, ₹{amount}) மீண்டும் டெலிவரி செய்ய முயன்றோம், ஆனால் முடியவில்லை, மன்னிக்கவும். இன்னொரு முறை எப்போது வரலாம்? நாள் மற்றும் நேரத்தைச் சொல்லுங்கள்.',
+    tanglish: '{greet} Ungal {brand} order (AWB {awb}, ₹{amount}) thirumba deliver panna try panninom, aana mudiyala, sorry. Innoru murai eppo varalaam? Naal and neram sollunga.',
+  },
+});
+
 const SLOT_NAMES = {
   MORNING: { en: 'morning (9 AM–12 PM)', hinglish: 'subah (9–12 baje)', hi: 'सुबह (9–12 बजे)', ta: 'காலை (9–12 மணி)', tanglish: 'kaalai (9–12 mani)' },
   AFTERNOON: { en: 'afternoon (12–4 PM)', hinglish: 'dopahar (12–4 baje)', hi: 'दोपहर (12–4 बजे)', ta: 'மதியம் (12–4 மணி)', tanglish: 'madhiyam (12–4 mani)' },
@@ -311,6 +425,9 @@ const SLOT_NAMES = {
 };
 
 export const MENU_ORDER = ['reschedule', 'address', 'prepaid', 'rto'];
+
+/** All templates (used by scripts/translate-templates.js). */
+export const TEMPLATES = T;
 
 export function hasTemplate(key) {
   return Boolean(T[key]);

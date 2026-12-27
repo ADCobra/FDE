@@ -179,9 +179,25 @@ export function createMockTms(options = {}) {
   });
 
   // Test helper: a fresh NDR for testing (also sent to registered webhooks as ndr.created).
+  // With { awb } it is a NEW failed attempt on an existing shipment (the second try failed),
+  // which only this mock supports.
   app.post('/v1/sandbox/ndr', (req, res) => {
     const t = req.tenant;
     const b = req.body || {};
+    if (b.awb) {
+      const s = t.shipments.get(b.awb);
+      const prev = [...t.events].reverse().find((e) => e.awb === b.awb);
+      if (!s || !prev) return err(res, 404, 'NOT_FOUND', 'No such shipment');
+      const e = { ...structuredClone(prev), ndr_id: `${prev.ndr_id}-R${(prev.attempt_no || 1) + 1}`, attempt_no: (prev.attempt_no || 1) + 1,
+        reason_code: b.reason_code || 'CUSTOMER_NOT_REACHABLE', courier_remark: 'Second attempt failed', attempted_at: new Date().toISOString() };
+      delete e.status;
+      t.events.push({ ...e, status: 'open' });
+      s.status = 'NDR';
+      s.next_attempt = null;
+      log(s, 'DELIVERY_FAILED', e.reason_code);
+      for (const url of t.webhooks) fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'ndr.created', data: e }) }).catch(() => {});
+      return res.status(201).json(e);
+    }
     const template = seedEvents[t.events.length % seedEvents.length];
     const id = crypto.randomBytes(4).toString('hex').toUpperCase();
     const e = {

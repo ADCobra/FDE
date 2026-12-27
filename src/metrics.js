@@ -1,6 +1,7 @@
 // Ops metrics (M5): contacted, resolved, rescued %, time to resolve, plus
 // breakdowns and the ₹ cost per rescued shipment (G1).
 import { config } from './config.js';
+import { variantStats } from './agent/experiments.js';
 
 export function computeMetrics(db) {
   const q = (sql, ...args) => db.raw.prepare(sql).all(...args);
@@ -61,8 +62,17 @@ export function computeMetrics(db) {
     rto_cost_avoided_per_rupee: totalInr ? Math.round((rescued * config.rtoCostInr) / totalInr) : null,
     assumptions: { wa_template_inr: config.channelCost.waTemplateInr, voice_call_inr: config.channelCost.voiceCallInr, rto_cost_inr: config.rtoCostInr },
   };
+  // For the console charts (idea 16): chats and rescues per day (IST), last 14 days.
+  const daily = q(`SELECT date(created_at, '+330 minutes') AS day, COUNT(*) AS contacted, SUM(status = 'resolved') AS rescued
+    FROM conversations WHERE created_at >= datetime('now', '-14 days') GROUP BY day ORDER BY day`)
+    .map((d) => ({ ...d, rescued: d.rescued || 0, rescued_pct: pct(d.rescued || 0, d.contacted) }));
+  const fb = one("SELECT SUM(feedback = 'up') AS up, SUM(feedback = 'down') AS down, SUM(feedback_asked_at IS NOT NULL) AS asked FROM conversations");
   return {
     contacted,
+    daily,
+    feedback: { up: fb.up || 0, down: fb.down || 0, asked: fb.asked || 0 },
+    ab_test: variantStats(db),
+    scheduled: byStatus.scheduled || 0,
     replied,
     reply_rate_pct: pct(replied, contacted),
     resolved,

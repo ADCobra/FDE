@@ -8,6 +8,9 @@ import { tmsClientFor } from '../tms/client.js';
 import { llmEnabled, llmModelName } from '../agent/llm.js';
 import { idempotentWrite } from '../tms/writeback.js';
 import { validTwilioSignature } from '../channels/voice.js';
+import { brandConfig, setBrandOverrides, getBrandOverrides, BRAND_VOICE_FIELDS } from '../brands.js';
+import { variantStats } from '../agent/experiments.js';
+import { weeklyReport, reportHtml, writeWeeklyEmails } from '../reports.js';
 
 const summary = (c) => ({
   id: c.id, awb: c.awb, brand: c.brand, reason: c.reason, reason_code: c.reason_code, language: c.language,
@@ -16,6 +19,8 @@ const summary = (c) => ({
   outcome: c.outcome?.type || null,
   // For the list's plain-words status, e.g. "Delivery booked · Fri 25 Dec, evening".
   outcome_info: c.outcome ? { date: c.outcome.date, slot: c.outcome.slot, held: !!c.outcome.held, no_reply: !!c.outcome.no_reply } : null,
+  scheduled_for: c.scheduled_for || null, variant: c.variant || null, feedback: c.feedback || null, paid_at: c.paid_at || null,
+  courier_note: c.outcome?.courierNote || c.draft?.courierNote || null,
   created_at: c.created_at, updated_at: c.updated_at,
   last_customer_at: c.last_customer_at, reminder_sent_at: c.reminder_sent_at, voice_called_at: c.voice_called_at,
 });
@@ -62,6 +67,10 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
     const c = await orchestrator.opsResolve(req.params.id, req.body);
     res.json(summary(c));
   }));
+  r.post('/conversations/:id/send-now', (req, res) => {
+    if (!mustGet(req.params.id, res)) return;
+    res.json({ text: orchestrator.sendScheduledOpening(req.params.id) });
+  });
   r.post('/conversations/:id/reminder', (req, res) => {
     const c = mustGet(req.params.id, res);
     if (c) res.json({ text: orchestrator.sendReminder(c) });
@@ -110,6 +119,36 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
   r.get('/timeline/:awb', (req, res) => res.json(db.getTimeline(req.params.awb)));
   r.get('/metrics', (req, res) => res.json(computeMetrics(db)));
   r.get('/brands', (req, res) => res.json(listBrands()));
+
+  // Brand voice (idea 8): each seller's assistant name, tone and sign-off.
+  r.put('/brands/:id/voice', (req, res) => {
+    const id = req.params.id;
+    const all = { ...getBrandOverrides() };
+    const v = {};
+    const name = String(req.body?.bot_name ?? '').trim().slice(0, 30);
+    const signOff = String(req.body?.sign_off ?? '').trim().slice(0, 60);
+    if (name) v.bot_name = name;
+    if (signOff) v.sign_off = signOff;
+    if (['friendly', 'formal'].includes(req.body?.tone)) v.tone = req.body.tone;
+    all[id] = v;
+    db.setKv('brand_overrides', JSON.stringify(all));
+    setBrandOverrides(all);
+    const b = brandConfig(id);
+    res.json(Object.fromEntries(['id', 'display_name', ...BRAND_VOICE_FIELDS].map((k) => [k, b[k] ?? null])));
+  });
+
+  // A/B test of the opening message (idea 7).
+  r.get('/ab-test', (req, res) => res.json(variantStats(db)));
+
+  // Weekly seller report (idea 9): as a web page, or written to the outbox as emails.
+  r.get('/reports/weekly', (req, res) => {
+    const brand = String(req.query.brand || '');
+    if (!brand) return res.status(400).json({ error: 'brand is required' });
+    const report = weeklyReport(db, brand, { upToNow: true });
+    if (req.query.format === 'json') return res.json(report);
+    res.type('html').send(reportHtml(report));
+  });
+  r.post('/reports/weekly/emails', (req, res) => res.json({ files: writeWeeklyEmails(db) }));
 
   // NDR queue and ingestion
   r.get('/ndr-events', (req, res) => res.json(db.listNdrEvents({ pending: req.query.pending === 'true', limit: Number(req.query.limit || 50) }).map((e) => ({

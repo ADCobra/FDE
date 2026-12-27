@@ -10,6 +10,12 @@ const num = (value, fallback) => (value === undefined || value === '' ? fallback
 
 const port = num(env.PORT, 3000);
 
+/** "21-9" -> { start: 21, end: 9 }; "off" -> null. */
+function parseHours(value) {
+  const m = String(value).match(/^(\d{1,2})-(\d{1,2})$/);
+  return m ? { start: Number(m[1]), end: Number(m[2]) } : null;
+}
+
 export const config = {
   port,
   publicUrl: env.PUBLIC_URL || `http://localhost:${port}`,
@@ -61,6 +67,27 @@ export const config = {
     // fake, so every demo call goes to this number instead of the customer's.
     demoTo: env.TWILIO_DEMO_TO || '',
   },
+
+  // A/B test of the opening message (src/agent/experiments.js).
+  abTest: {
+    enabled: env.AB_TEST !== 'off',
+    minPerVariant: num(env.AB_MIN_PER_VARIANT, 30),
+    explore: num(env.AB_EXPLORE, 0.1),
+  },
+
+  // Quiet hours (IST): chats we start ourselves wait until morning instead of
+  // pinging customers late at night. "22-8" = 10 PM to 8 AM. "off" turns it off.
+  // Kept short because the brief wants customers reached within 30 minutes.
+  quietHours: parseHours(env.QUIET_HOURS ?? '22-8'),
+  // Morning reminder on the booked delivery day is sent from this hour (IST).
+  dayReminderHour: num(env.DAY_REMINDER_HOUR, 8),
+
+  // Ops console login. Empty = no login (tests). server.js makes one up if it's not set.
+  ops: { password: env.OPS_PASSWORD || '' },
+
+  // Customer photos (doorstep) and weekly report emails are saved here.
+  uploadDir: env.UPLOAD_DIR || 'data/uploads',
+  outboxDir: env.OUTBOX_DIR || 'data/outbox',
 
   // Business numbers used in metrics.
   rtoCostInr: num(env.RTO_COST_INR, 175),

@@ -6,3 +6,5 @@ eval/report.*
 .DS_Store
 eval/report-*
 data/mock-tms-tenants.json
+data/uploads/
+data/outbox/

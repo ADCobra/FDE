@@ -9,10 +9,18 @@ import { createVoiceChannel } from './channels/voice.js';
 import { evalRoutes } from './routes/eval.js';
 import { chatRoutes } from './routes/chat.js';
 import { opsRoutes, webhookRoutes, voiceRoutes } from './routes/ops.js';
+import { payRoutes } from './routes/pay.js';
 import { log } from './util/log.js';
+import { createAuth } from './auth.js';
+import { config } from './config.js';
+import { transcribeAudio } from './agent/llm.js';
+import { setBrandOverrides } from './brands.js';
 
-export function createApp({ db, tmsOptions = {}, now } = {}) {
+export function createApp({ db, tmsOptions = {}, now, opsPassword = config.ops.password, transcribe = transcribeAudio } = {}) {
   const voice = createVoiceChannel();
+  const auth = createAuth(opsPassword);
+  // Sellers' brand voice changes made in the console (stored in the database).
+  setBrandOverrides(JSON.parse(db.getKv('brand_overrides') || '{}'));
   const orchestrator = createOrchestrator({ db, tmsOptions, now, voice });
   const scheduler = createScheduler({ db, orchestrator });
   const ingestor = createIngestor({ db, orchestrator });
@@ -22,23 +30,28 @@ export function createApp({ db, tmsOptions = {}, now } = {}) {
 
   app.get('/health', (req, res) => res.json({ ok: true }));
   app.use('/api/eval', evalRoutes({ orchestrator }));
-  app.use('/api/chat', chatRoutes({ db, orchestrator }));
-  app.use('/api/ops', opsRoutes({ db, orchestrator, ingestor, scheduler }));
+  app.use('/api/chat', chatRoutes({ db, orchestrator, transcribe }));
+  app.post('/api/login', auth.login);
+  app.post('/api/logout', auth.logout);
+  app.get('/api/session', (req, res) => res.json({ logged_in: auth.loggedIn(req), login_required: auth.enabled }));
+  app.use('/api/ops', auth.requireApi, opsRoutes({ db, orchestrator, ingestor, scheduler }));
+  app.use('/api/pay', payRoutes({ db, orchestrator }));
   app.use('/api/webhooks', webhookRoutes({ ingestor }));
   app.use('/api/voice', voiceRoutes({ orchestrator, db }));
 
   // Static pages: ops console at /, customer chat at /chat/:id, mock payment page.
   const pub = path.resolve('public');
-  app.use(express.static(pub));
+  // The console page itself needs a login; its CSS/JS and the login page don't.
+  app.get(['/', '/index.html'], auth.requirePage, (req, res) => res.sendFile(path.join(pub, 'index.html')));
+  app.use(express.static(pub, { index: false }));
   app.get('/chat/:id', (req, res) => res.sendFile(path.join(pub, 'chat', 'index.html')));
-  app.get('/pay/:awb', (req, res) => res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width"><title>Pay</title>
-    <body style="font-family:system-ui;max-width:420px;margin:40px auto;padding:0 16px"><h2>Payment link (demo)</h2>
-    <p>AWB <b>${String(req.params.awb).replace(/[^\w-]/g, '')}</b></p><p>In production this opens the brand's payment page. The TMS payment mode is already set to PREPAID.</p></body>`));
+  // Test checkout for the pay-now link (idea 5). No real payment provider is connected.
+  app.get('/pay/:awb', (req, res) => res.sendFile(path.join(pub, 'pay', 'index.html')));
 
   app.use((err, req, res, next) => {
     log.error('request failed', { path: req.path, error: err.message });
     res.status(err.status || 500).json({ error: err.message });
   });
 
-  return { app, orchestrator, scheduler, ingestor };
+  return { app, orchestrator, scheduler, ingestor, auth };
 }

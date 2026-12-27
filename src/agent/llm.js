@@ -197,3 +197,38 @@ export function mergeUnderstanding(rules, llm, today) {
   u.llmLanguage = llm.language;
   return u;
 }
+
+// ---------- voice notes (idea 1) ----------
+// Gemini can listen to audio. We ask for a word-for-word transcript in the language and
+// script the customer spoke, then treat it like a typed message (same rules, same policy).
+// Returns { text, usage, model } or null. Needs GEMINI_API_KEY.
+export async function transcribeAudio({ audio, mime = 'audio/wav' }, fetchImpl = globalThis.fetch) {
+  if (llmProvider() !== 'gemini') return null;
+  const model = config.llm.geminiModel;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.llm.geminiApiKey },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: 'This is a WhatsApp voice note from an Indian customer about a parcel delivery. Write down exactly what they say, in the language and script they speak (Hindi in Devanagari, Tamil in Tamil script, Hinglish in Latin letters, and so on). Output only the words. If there is no clear speech, output nothing.' },
+            { inline_data: { mime_type: mime, data: audio } },
+          ],
+        }],
+        ...(/^gemini-[3-9]/.test(model) ? { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } } : {}),
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || `gemini ${res.status}`);
+    const usage = { input_tokens: data.usageMetadata?.promptTokenCount || 0, output_tokens: (data.usageMetadata?.candidatesTokenCount || 0) + (data.usageMetadata?.thoughtsTokenCount || 0) };
+    const text = (data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '').trim().slice(0, 1000);
+    return { text, usage, model };
+  } catch (err) {
+    log.warn('voice note transcription failed', { error: err.message });
+    return null;
+  }
+}
