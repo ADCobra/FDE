@@ -262,3 +262,18 @@ test('Bengali, Telugu, Marathi and Kannada: the bot switches and books', async (
   const { isStop } = await import('../src/agent/safety.js');
   for (const s of ['বন্ধ করুন', 'ఆపండి', 'थांबवा', 'ನಿಲ್ಲಿಸಿ']) assert.ok(isStop(s), s);
 });
+
+test('NDR queue: events from another TMS address are kept apart and never block this one', () => {
+  const db = openDb();
+  const event = (n) => ({ ndr_id: `NDR-${n}`, awb: `AWB-${n}`, reason_code: 'CUSTOMER_UNREACHABLE' });
+  db.insertNdrEvent(event(1), 'https://hosted.example');
+  db.insertNdrEvent(event(2), 'http://localhost:4010');
+  db.insertNdrEvent(event(3));                                   // saved before we noted the address
+  const queued = (tms) => db.listNdrEvents({ pending: true, tms }).map((e) => e.event_id);
+  assert.deepEqual(queued('http://localhost:4010'), ['NDR-2']);
+  // The next time the local copy lists event 3, it's marked as the local copy's; not counted as new.
+  assert.equal(db.insertNdrEvent(event(3), 'http://localhost:4010'), false);
+  assert.deepEqual(queued('http://localhost:4010'), ['NDR-2', 'NDR-3']);
+  assert.deepEqual(queued('https://hosted.example'), ['NDR-1']);
+  assert.equal(db.countNdrEvents('http://localhost:4010').pending, 2);
+});

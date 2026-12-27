@@ -151,7 +151,7 @@ export function opsRoutes({ db, orchestrator, ingestor, scheduler }) {
   r.post('/reports/weekly/emails', (req, res) => res.json({ files: writeWeeklyEmails(db) }));
 
   // NDR queue and ingestion
-  r.get('/ndr-events', (req, res) => res.json(db.listNdrEvents({ pending: req.query.pending === 'true', limit: Number(req.query.limit || 50) }).map((e) => ({
+  r.get('/ndr-events', (req, res) => res.json(db.listNdrEvents({ pending: req.query.pending === 'true', limit: Number(req.query.limit || 50), tms: config.tms.baseUrl }).map((e) => ({
     event_id: e.event_id, awb: e.awb, reason_code: e.reason_code, attempt: e.attempt, received_at: e.received_at, conversation_id: e.conversation_id,
   }))));
   r.post('/ingest/poll', wrap(async (req, res) => res.json(await ingestor.poll())));

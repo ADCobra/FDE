@@ -104,6 +104,9 @@ const ADDED_COLUMNS = {
     paid_at: 'TEXT',              // pay-now link used (test payments only)
     previous_id: 'TEXT',          // a new chat after the second delivery try also failed
   },
+  ndr_events: {
+    tms: 'TEXT',                  // the TMS address the event came from (hosted sandbox or local copy)
+  },
 };
 function migrate(db) {
   for (const [table, cols] of Object.entries(ADDED_COLUMNS)) {
@@ -235,18 +238,29 @@ export function openDb(file = ':memory:') {
     },
 
     // ---------- NDR events ----------
-    insertNdrEvent(e) {
-      const r = db.prepare('INSERT OR IGNORE INTO ndr_events (event_id, awb, reason_code, attempt, raw, received_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(e.ndr_id || e.event_id, e.awb, e.reason_code || null, e.attempt_no || e.attempt_number || 1, json(e), nowIso());
+    /** Stores a new NDR event from the TMS at address `tms`. Returns true only if it is new. */
+    insertNdrEvent(e, tms = null) {
+      const eventId = e.ndr_id || e.event_id;
+      const r = db.prepare('INSERT OR IGNORE INTO ndr_events (event_id, awb, reason_code, attempt, raw, received_at, tms) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(eventId, e.awb, e.reason_code || null, e.attempt_no || e.attempt_number || 1, json(e), nowIso(), tms);
+      // Events saved before we noted the TMS address get it the next time that TMS lists them.
+      if (r.changes === 0 && tms) db.prepare('UPDATE ndr_events SET tms = ? WHERE event_id = ? AND tms IS NULL').run(tms, eventId);
       return r.changes > 0;
     },
-    listNdrEvents({ pending = false, limit = 100 } = {}) {
-      return db.prepare(`SELECT * FROM ndr_events ${pending ? 'WHERE conversation_id IS NULL' : ''} ORDER BY received_at, event_id LIMIT ?`).all(limit).map((r) => ({ ...r, raw: parse(r.raw) }));
+    /** Queued NDR events, oldest first. `tms` keeps only the events from that TMS address. */
+    listNdrEvents({ pending = false, limit = 100, tms = null } = {}) {
+      const where = [];
+      const args = [];
+      if (pending) where.push('conversation_id IS NULL');
+      if (tms) { where.push('tms = ?'); args.push(tms); }
+      const sql = `SELECT * FROM ndr_events ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY received_at, event_id LIMIT ?`;
+      return db.prepare(sql).all(...args, limit).map((r) => ({ ...r, raw: parse(r.raw) }));
     },
     linkNdrEvent(eventId, conversationId) {
       db.prepare('UPDATE ndr_events SET conversation_id = ? WHERE event_id = ?').run(conversationId, eventId);
     },
-    countNdrEvents() {
+    countNdrEvents(tms = null) {
+      if (tms) return db.prepare('SELECT COUNT(*) AS total, SUM(conversation_id IS NULL) AS pending FROM ndr_events WHERE tms = ?').get(tms);
       return db.prepare('SELECT COUNT(*) AS total, SUM(conversation_id IS NULL) AS pending FROM ndr_events').get();
     },
 

@@ -41,7 +41,7 @@ export function createIngestor({ db, orchestrator }) {
     const repeats = [];
     for await (const event of tms.paginate('/v1/ndr', { query: { status: 'open' }, maxPages, background: true })) {
       seen++;
-      if (db.insertNdrEvent(event)) {
+      if (db.insertNdrEvent(event, config.tms.baseUrl)) {
         added++;
         if (isRepeatFailure(event)) repeats.push(event);
       }
@@ -54,7 +54,7 @@ export function createIngestor({ db, orchestrator }) {
   }
 
   function receive(event) {
-    const added = db.insertNdrEvent(event);
+    const added = db.insertNdrEvent(event, config.tms.baseUrl);
     if (added && isRepeatFailure(event)) {
       const row = db.listNdrEvents({ pending: true, limit: 100000 }).find((r) => r.event_id === (event.ndr_id || event.event_id));
       startOne(row).catch((err) => log.error('could not start repeat chat', { awb: event.awb, error: err.message }));
@@ -68,12 +68,13 @@ export function createIngestor({ db, orchestrator }) {
     return Boolean(last && last.awb === event.awb && last.status === 'resolved' && (event.attempt_no || 1) > (last.ndr_attempt || 1));
   }
 
-  /** Starts conversations for the next `count` queued NDR events. */
+  /** Starts conversations for the next `count` queued NDR events from the TMS we're talking to.
+   *  (Events from the other TMS stay queued: its shipments don't exist here.) */
   async function startNext(count = 10) {
     const apiKey = await ownApiKey();
     const tms = await client();
     const started = [];
-    for (const row of db.listNdrEvents({ pending: true, limit: count })) {
+    for (const row of db.listNdrEvents({ pending: true, limit: count, tms: config.tms.baseUrl })) {
       const id = await startOne(row, { apiKey, tms });
       if (id) started.push(id);
     }
@@ -93,6 +94,8 @@ export function createIngestor({ db, orchestrator }) {
       return conversation?.id || null;
     } catch (err) {
       log.error('could not start conversation', { awb: row.awb, error: err.message });
+      // The TMS says this shipment doesn't exist: take it out of the queue so it can't block the rest.
+      if (err.status === 404) db.linkNdrEvent(row.event_id, 'shipment_not_found');
       return null;
     }
   }

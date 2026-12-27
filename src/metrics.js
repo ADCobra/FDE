@@ -95,6 +95,6 @@ export function computeMetrics(db) {
     cost,
     rto_cost_avoided_inr: rescued * config.rtoCostInr,
     tms_writes: { total: writes.total || 0, succeeded: writes.ok || 0, failed: writes.failed || 0, reconciled_after_lost_response: writes.reconciled || 0, attempts: writes.attempts || 0 },
-    ndr_queue: db.countNdrEvents(),
+    ndr_queue: db.countNdrEvents(config.tms.baseUrl),
   };
 }
