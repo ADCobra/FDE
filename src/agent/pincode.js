@@ -19,14 +19,24 @@ export function localPincodeStatus(pin) {
   return LOCAL_UNSERVICEABLE.some((p) => String(pin).startsWith(p)) ? 'unserviceable' : 'ok';
 }
 
+// Where couriers go is the same for every API key and changes rarely, so the TMS's answer
+// for a pincode is kept for 6 hours: one call fewer against the 30-a-minute limit.
+const CACHE_MS = 6 * 60 * 60 * 1000;
+const cache = new Map(); // "<TMS address> <pincode>" -> { status, at }
+
 /** Returns 'ok' | 'unserviceable' | 'invalid'. */
 export async function checkPincode(pin, tms) {
   if (!isValidPincode(pin)) return 'invalid';
   if (tms) {
+    const key = `${tms.baseUrl} ${pin}`;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.status;
     try {
       const res = await tms.checkPincode(pin); // { pincode, valid, serviceable }
-      if (res?.valid === false) return 'invalid';
-      if (res && typeof res.serviceable === 'boolean') return res.serviceable ? 'ok' : 'unserviceable';
+      let status = null;
+      if (res?.valid === false) status = 'invalid';
+      else if (res && typeof res.serviceable === 'boolean') status = res.serviceable ? 'ok' : 'unserviceable';
+      if (status) { cache.set(key, { status, at: Date.now() }); return status; }
     } catch (err) {
       log.warn('pincode check via TMS failed, using local list', { error: err.message });
     }

@@ -209,8 +209,11 @@ export function createOrchestrator({ db, tmsOptions = {}, now = () => new Date()
     const tms = tmsClientFor(apiKey, { baseUrl: config.tms.baseUrl, maxRetries: config.tms.maxRetries, timeoutMs: config.tms.timeoutMs, ...tmsOptions });
     // The shipment has the current address and status; the NDR event has the
     // reason and the customer (name, phone, language). We need both.
-    const shipmentRaw = await tms.getShipment(awb);
-    const ndrEvent = await tms.getNdrForAwb(awb).catch((err) => { log.warn('could not read NDR event', { awb, error: err.message }); return null; });
+    // Both reads at once, so the first message goes out sooner.
+    const [shipmentRaw, ndrEvent] = await Promise.all([
+      tms.getShipment(awb),
+      tms.getNdrForAwb(awb).catch((err) => { log.warn('could not read NDR event', { awb, error: err.message }); return null; }),
+    ]);
     db.addTimeline(awb, null, 'ndr_received', { source: 'tms_read', ndr_id: ndrEvent?.ndr_id, reason_code: ndrEvent?.reason_code });
     return startConversation({ shipmentRaw, ndrEvent, apiKey, channel });
   }

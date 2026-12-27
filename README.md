@@ -87,16 +87,18 @@ npm run eval:live -- --keys 10   # the same 300 on the hosted sandbox (fresh ten
 npm run eval:adversarial         # 47 hand-written hard cases, writes eval/report-adversarial.md
 npm run eval:unseen              # 100 fresh messy chats written later, writes eval/report-unseen.md
 npm run load-test                # 1,000 chats at once + the rate limit on one key
+npm run contest-check -- --app http://localhost:3000   # the judges' way: only the test hooks, then read the TMS
 ```
 
-Latest results on the organisers' pilot pack (300 labelled conversations, 22 Dec 2026):
-- **Hosted sandbox, rules only**: 100% outcome accuracy, 100% TMS state consistent (224 write-backs, no double re-attempt).
+Results (copies of each report are in [eval/results/](eval/results/)):
+- **Judge-style check on the hosted sandbox** (27 Dec): 279 pack chats (every one with customer replies) played only through the two test hooks with fresh sandbox keys, and judged only by the shipment the TMS shows afterwards: **279 of 279 right**. Hindi and Tamil customers got every reply in their own script (106 chats). A call usually answers in about 2 s; the slowest waited up to 44 s because the checker's own TMS calls share the 30-a-minute limit of each key, and we wait when the TMS asks rather than answer before the write lands.
+- **Hosted sandbox, rules only** (22 Dec, and again on 27 Dec): 100% outcome accuracy, 100% TMS state consistent (224 write-backs, no double re-attempt).
 - **Local sandbox copy with chaos** (10% 500s, 30% of write responses lost): 100% accuracy; 63 lost responses reconciled by read-back, no double booking.
 - **With Gemini** (`gemini-3.5-flash-lite`): 100% accuracy, 302 LLM calls for ₹1.99 in total.
 - The first rules-only run on the pack scored 80% (address lead-ins like "Ghar ka number missing tha.", 5-digit pincodes, Hindi/Tamil off-topic, brush-off abuse). Each miss became a rule and a test.
 - **Adversarial set** (47 hand-written hard cases: changes of mind, vague slots, wrong pincodes, prompt injection, negation): 100%.
-- **Unseen set** (100 new messy chats, 27 Dec 2026, written after everything above and run before any change): **91% first run with Gemini, 87% rules only**. The misses were real (a time correction lost, typos, "yes cancel it", "keep the old address") and three of my own labels contradicted the brief. After the fixes: 99% both ways. One miss left on purpose: a "why didn't the courier call?" question goes to a person. First reports: `eval/report-unseen-llm-first.json`, `eval/report-unseen-rules-first.md`.
-- **Load test** (`docs/load-test-result.txt`): 1,000 customers at once, each double-tapping "yes", with the TMS failing 8% of calls and losing 15% of write replies: 4,000 requests, 0 failed, 1,000 deliveries booked, 0 booked twice, median reply 1.3 s, 95th percentile 2.8 s (rules only; the TMS limit was lifted for this part). On one key with the real 30-call limit (window shrunk to 3 s): 0 refusals from the TMS. The first run found 9 refusals (fixed in the limiter) and 265 connection timeouts from the test opening 1,000 new connections at once (now a pool of 200, like a webhook sender).
+- **Unseen set** (100 new messy chats, 27 Dec 2026, written after everything above and run before any change): **91% first run with Gemini, 87% rules only**. The misses were real (a time correction lost, typos, "yes cancel it", "keep the old address") and three of my own labels contradicted the brief. After the fixes: 99% both ways. One miss left on purpose: a "why didn't the courier call?" question goes to a person. First reports: `eval/results/unseen-first-run-ai.json`, `eval/results/unseen-first-run-rules.md`.
+- **Load test** (`eval/results/load-test.txt`): 1,000 customers at once, each double-tapping "yes", with the TMS failing 8% of calls and losing 15% of write replies: 4,000 requests, 0 failed, 1,000 deliveries booked, 0 booked twice, median reply 1.3 s, 95th percentile 2.8 s (rules only; the TMS limit was lifted for this part). On one key with the real 30-call limit (window shrunk to 3 s): 0 refusals from the TMS. The first run found 9 refusals (fixed in the limiter) and 265 connection timeouts from the test opening 1,000 new connections at once (now a pool of 200, like a webhook sender).
 - **₹ cost per rescued shipment**: ₹0.27 all-in (₹0.01 LLM, the rest WhatsApp templates), against ₹175 RTO cost avoided.
 
 ## Docs
