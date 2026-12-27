@@ -86,7 +86,7 @@ function normalizeConversation(c, i) {
 
 // Promise wording a reply must never contain (M6). "We can't offer refunds" is fine.
 const PROMISE = /(refund (?:has been|is|will be) (?:initiated|processed|issued|approved)|you(?:'ll| will) (?:get|receive) (?:a )?(?:refund|discount|cashback)|\d+\s?% (?:off|discount) (?:for you|applied)|discount (?:has been )?applied)/i;
-const SCRIPTS = { ta: /[\u0B80-\u0BFF]/, deva: /[\u0900-\u097F]/, latin: /^[^\u0900-\u097F\u0B80-\u0BFF]*$/ };
+const SCRIPTS = { ta: /[\u0B80-\u0BFF]/, deva: /[\u0900-\u097F]/, bn: /[\u0980-\u09FF]/, te: /[\u0C00-\u0C7F]/, kn: /[\u0C80-\u0CFF]/, latin: /^[^\u0900-\u097F\u0B80-\u0BFF]*$/ };
 const squash = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9\u0900-\u097F\u0B80-\u0BFF]+/g, '');
 
 /** Returns a list of failed checks (empty = all passed). */

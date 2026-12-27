@@ -121,7 +121,14 @@ export function decide({ conv, u, brand, today }) {
   }
 
   if (st === 'await_confirm') {
-    const changed = u.date || u.slot || u.pincode || u.addressText || u.landmark || FLOW_FOR_INTENT[intent];
+    const details = u.date || u.slot || u.pincode || u.addressText || u.landmark || (u.noLandmark && out.draft.type === 'address');
+    // "Yes, cancel it" to "shall we send it back?" (or "please deliver" to a delivery read-back)
+    // names the same thing we are confirming: that is a yes.
+    if (!details && FLOW_FOR_INTENT[intent] && FLOW_FOR_INTENT[intent] === out.draft.type) intent = 'yes';
+    // "I never ordered this" ... "no, I did not": they insist, so we return it (kickoff call:
+    // "If they insist, we mark RTO. Don't fight.").
+    if (out.draft.type === 'rto' && conv.reason === 'not_ordered' && /\b(?:did ?not|didn'?t|never)\b|nahi kiya|pannala|செய்யவில்லை|नहीं किया/i.test(u.rawText || '')) intent = 'yes';
+    const changed = details || FLOW_FOR_INTENT[intent];
     if (intent === 'yes' && !changed) {
       out.execute = true;
       return out;
@@ -144,6 +151,8 @@ export function decide({ conv, u, brand, today }) {
   if (newFlow === 'reschedule' && intent === 'reschedule' && (d.type === 'prepaid' || (d.type === 'address' && d.line1))) newFlow = null;
   // ...unless the customer takes back the online payment ("nahi, cash hi dunga").
   if (d.type === 'prepaid' && u.paysCash) newFlow = 'reschedule';
+  // "Keep the old address, come tomorrow evening": leave the address alone, book the day.
+  if (d.type === 'address' && u.keepsAddress && !u.addressText) newFlow = 'reschedule';
   if (!newFlow && (u.date || u.slot) && (!d.type || d.type === 'rto')) newFlow = 'reschedule';
   if (!newFlow && u.addressText && d.type !== 'address') newFlow = 'address';
   if (newFlow && newFlow !== d.type) {

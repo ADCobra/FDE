@@ -191,6 +191,8 @@ export function mergeUnderstanding(rules, llm, today) {
   u.date = rules.date || (validDate && !plainAnswer ? llm.date : null);
   u.slot = rules.slot || (plainAnswer ? null : llm.slot) || null;
   u.landmark = rules.landmark || (plainAnswer ? null : llm.landmark) || null;
+  // A "landmark" the AI copied out of the address itself ("Lake View, Kothrud") is not one.
+  if (!rules.landmark && u.landmark && rules.addressText && rules.addressText.toLowerCase().includes(String(u.landmark).toLowerCase())) u.landmark = null;
   u.abusive = rules.abusive || llm.is_abusive;
   u.asksMoney = rules.asksMoney || llm.asks_refund_or_discount;
   u.wantsHuman = rules.wantsHuman || llm.wants_human || llm.intent === 'human';

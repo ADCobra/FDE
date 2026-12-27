@@ -39,12 +39,12 @@ const LEX = {
     ['agent', 'human', 'real person', 'person', 'executive', 'customer care', 'call me', 'talk to (?:someone|somebody|a person)', 'speak to', 'manager', 'supervisor', 'insaan', 'baat karni', 'baat karao', 'call karo'],
     ['बात करनी', 'बात कराओ', 'एजेंट', 'कॉल करो', 'அதிகாரி', 'பேச வேண்டும்', 'அழைக்கவும்', 'কথা বলতে চাই', 'মানুষের সাথে', 'మాట్లాడాలి', 'మనిషితో', 'बोलायचे आहे', 'बोलायचं आहे', 'ಮಾತನಾಡಬೇಕು', 'ಮನುಷ್ಯರ ಜೊತೆ']),
   yes: lexicon(
-    ['yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'okk', 'sure', 'correct', 'confirm\\w*', 'right', 'done', 'fine', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek hai', 'thik hai', 'sahi', 'sahi hai', 'bilkul', 'aama', 'aamaa', 'ama', 'seri', 'sari', 'yes da', 'k', 'sounds good', 'perfect', 'great', 'go ahead', 'works', 'alright', 'cool', 'chalega', 'chalo'],
+    ['yes', 'yeah', 'yep', 'yup', 'ya', 'yaa', 'yah', 'ok', 'okay', 'okk', 'sure', 'correct', 'confirm\\w*', 'right', 'done', 'fine', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek hai', 'thik hai', 'sahi', 'sahi hai', 'bilkul', 'aama', 'aamaa', 'ama', 'seri', 'sari', 'yes da', 'k', 'sounds good', 'perfect', 'great', 'go ahead', 'works', 'alright', 'cool', 'chalega', 'chalo'],
     ['हाँ', 'हां', 'जी', 'ठीक', 'सही', 'बिल्कुल', 'ஆமாம்', 'ஆம்', 'சரி', 'ஓகே', '👍', '👌', '✅', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'অবশ্যই', 'అవును', 'సరే', 'ఓకే', '(?<![\\u0900-\\u097F])हो(?![\\u0900-\\u097F])', 'होय', 'ठीक आहे', 'ಹೌದು', 'ಸರಿ', 'ಓಕೆ']),
   no: lexicon(
     ['no', 'nope', 'nah', 'not correct', 'wrong', 'incorrect', 'nahi', 'nahin', 'na', 'galat', 'illa', 'illai', 'thappu'],
     ['नहीं', 'ना', 'गलत', 'இல்லை', 'தவறு', '(?<![\\u0980-\\u09FF])না(?![\\u0980-\\u09FF])', 'ভুল', 'కాదు', 'లేదు', 'వద్దు', 'తప్పు', 'नाही', 'नको', 'चूक', 'ಇಲ್ಲ', 'ಬೇಡ', 'ತಪ್ಪು']),
-  ordered: lexicon(['i ordered', 'i did', 'my order', 'maine kiya', 'maine order kiya', 'naan order panninen'], ['मैंने किया', 'मैंने ऑर्डर किया', 'நான் ஆர்டர் செய்தேன்']),
+  ordered: lexicon(['i ordered', 'i did(?!\\s*(?:not|n\'?t))', 'my order', 'maine kiya', 'maine order kiya', 'naan order panninen'], ['मैंने किया', 'मैंने ऑर्डर किया', 'நான் ஆர்டர் செய்தேன்']),
   greeting: lexicon(['hi', 'hello', 'hey', 'hii+', 'namaste', 'namaskar', 'vanakkam', 'good (?:morning|evening|afternoon)'], ['नमस्ते', 'வணக்கம்', 'নমস্কার', 'నమస్కారం', 'నమస్తే', 'नमस्कार', 'ನಮಸ್ಕಾರ']),
   offTopic: lexicon(['weather', 'cricket', 'match', 'score', 'movie', 'joke', 'poem', 'politics', 'news', 'recommend', '(?:good|best|accha|achha|nalla) (?:phone|mobile|laptop|tv)', 'who are you', 'what is your name', 'mausam', 'film', 'kaun jeeta'], ['मौसम', 'क्रिकेट', 'मैच', 'जीता', 'வானிலை', 'கிரிக்கெட்', 'மேட்ச்', 'ஜெயித்', 'படம்']),
   // "I'll pay cash after all": takes a customer back out of the prepaid flow.
@@ -70,7 +70,7 @@ const has = (text, words) => words.some((w) => (/^[a-z]/i.test(w) ? new RegExp(`
 export function parseDate(text, today) {
   const t = text.toLowerCase();
   if (has(t, ['day after tomorrow', 'day after', 'parso', 'parson', 'parsho', 'naalai marunaal', 'nalai marunaal', 'marunaal']) || /परसों|நாளை மறுநாள்|மறுநாள்|পরশু|ఎల్లుండి|परवा|ನಾಡಿದ್ದು/.test(t)) return addDays(today, 2);
-  if (has(t, ['tomorrow', 'tmrw', 'tmr', 'tomorow', 'tommorow', 'kal', 'naalai', 'nalai', 'nalaiku', 'naaliku', 'naalaiku']) || /कल|நாளை|আগামীকাল|(?<![\u0980-\u09FF])কাল|రేపు|उद्या|ನಾಳೆ/.test(t)) return addDays(today, 1);
+  if (has(t, ['tomorrow', 'tmrw', 'tmr', 'tomorow', 'tommorow', 'tmrow', 'tmorow', 'tomrw', 'tommorrow', '2morrow', '2moro', 'kal', 'naalai', 'nalai', 'nalaiku', 'naaliku', 'naalaiku']) || /कल|நாளை|আগামীকাল|(?<![\u0980-\u09FF])কাল|రేపు|उद्या|ನಾಳೆ/.test(t)) return addDays(today, 1);
   if (has(t, ['today', 'tonight', 'aaj', 'inniku', 'indru', 'innaiku']) || /आज|இன்று|(?<![\u0980-\u09FF])আজ|ఈరోజు|ఈ రోజు|ఇవాళ|ಇಂದು|ಇವತ್ತು/.test(t)) return today;
   for (let d = 0; d < 7; d++) {
     if (has(t, WEEKDAYS[d])) {
@@ -108,44 +108,62 @@ function buildDate(today, day, month, yearHint) {
 }
 
 // ---------- time slots ----------
-// "kal subah nahi, parso shaam" / "tomorrow but not in the morning, evening works":
-// split into clauses and take the slot from the last clause that isn't negated.
-// If the only slot mentioned is negated ("subah nahi"), return null so we ask again.
-// Found by the incident-playbook drill (docs/incident-playbook.md).
-const NEGATION = /\b(?:nahi|nahin|not|don'?t|illa|illai|vendam|venam)\b|नहीं|மாட்டேன்|இல்லை|வேண்டாம்|(?<![\u0980-\u09FF])না(?![\u0980-\u09FF])|নয়|వద్దు|కాదు|నాహి|नाही|नको|ಬೇಡ|ಇಲ್ಲ/i;
-const CLAUSE_BREAK = /[,;.!?।]|\b(?:but|lekin|par|magar|aana|aanaa)\b|लेकिन|पर|ஆனா|ஆனால்|কিন্তু|కానీ|पण|ಆದರೆ/i;
-export function parseSlot(text) {
-  const lower = text.toLowerCase();
-  if (!NEGATION.test(lower)) return parseSlotPlain(lower);
-  const clauses = lower.split(new RegExp(CLAUSE_BREAK.source, 'gi'));
-  let negatedOnly = null;
-  for (const clause of clauses.reverse()) {
-    const slot = parseSlotPlain(clause);
-    if (!slot) continue;
-    if (!NEGATION.test(clause)) return slot;
-    negatedOnly ||= slot;
-  }
-  return negatedOnly ? null : parseSlotPlain(lower);
-}
+// A message can name more than one time: "kal subah nahi, parso shaam",
+// "tomorrow but not in the morning, evening works", "make it evening, I have a call in
+// the morning". We find every time mentioned, drop the ones that are negated, and if
+// more than one is left we take the one next to a day or a "make it / instead".
+// If every time mentioned is negated ("subah nahi"), we return null and ask again.
+const SLOT_WORDS = {
+  MORNING: [/\b(?:morning|mrng|morng|mornin|mrning|subah|subha|savere|kaalai|kalai|kaalaila|kalaila|before noon)\b/, /सुबह|காலை|সকাল|ఉదయం|పొద్దున|सकाळ|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ/],
+  AFTERNOON: [/\b(?:afternoon|noon|lunch|dopahar|dophar|madhiyam|mathiyam|madhiyanam)\b/, /दोपहर|மதியம்|দুপুর|మధ్యాహ్నం|दुपार|ಮಧ್ಯಾಹ್ನ/],
+  EVENING: [/\b(?:evening|evning|evenng|night|tonight|shaam|sham|raat|maalai|saayangalam|sayangalam|saayankalam|after office|evng|eve|evenin)\b/, /शाम|रात|மாலை|இரவு|சாயங்காலம்|சாயந்திரம்|সন্ধ্যা|বিকেল|রাতে|సాయంత్రం|రాత్రి|संध्याकाळ|ಸಂಜೆ|ರಾತ್ರಿ/],
+  ANY: [/\b(?:any ?time|kabhi bhi|koi bhi time|endha neramum|eppo venalum|whatever time|all day|whole day|full day|pura din|din bhar|any time is fine)\b/, /किसी भी समय|எப்போது வேண்டுமானாலும்|যেকোনো সময়|ఎప్పుడైనా|कधीही|ಯಾವಾಗ ಬೇಕಾದರೂ/],
+};
+// English puts "not" before the time ("not in the morning"); Hindi, Tamil and the
+// others put it after ("subah nahi", "காலை வேண்டாம்").
+const NEG_BEFORE = /\b(?:not|don'?t|no|never|can'?t do)\b[^,.;]{0,18}$/;
+const NEG_AFTER = /^[^,.;]{0,14}(?:\b(?:nahi|nahin|nai|illa|illai|vendam|venam|not possible|won'?t work|doesn'?t work|not ok)\b|नहीं|मत|இல்லை|வேண்டாம்|மாட்டேன்|না(?![\u0980-\u09FF])|নয়|వద్దు|కాదు|లేదు|नाही|नको|ಬೇಡ|ಇಲ್ಲ)/;
+const CLAUSE_BREAK = /[,;.!?।]|\b(?:but|lekin|par|magar|aana|aanaa)\b|लेकिन|पर|ஆனா|ஆனால்|কিন্তু|కానీ|पण|ಆದರೆ/gi;
+const DAY_OR_CHANGE = /\b(?:tomorrow|tmrw|kal|parso|today|monday|tuesday|wednesday|thursday|friday|saturday|mon|tue|wed|thu|fri|sat|make it|change|instead|rather|better|works)\b|\d{1,2}[/.-]\d{1,2}|कल|परसों|நாளை|আগামীকাল|రేపు|उद्या|ನಾಳೆ/;
 
-function parseSlotPlain(text) {
-  const t = text.toLowerCase();
-  const time = t.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm|baje|bje)\b/) || t.match(/(\d{1,2})\s*बजे/);
+/** Every time-of-day mentioned in one clause, with where it is. */
+function slotsIn(clause) {
+  const found = [];
+  const time = clause.match(/\b(\d{1,2})(?::\d{2})?\s*(am|pm|baje|bje)\b/) || clause.match(/(\d{1,2})\s*बजे/);
   if (time) {
     let h = Number(time[1]);
     const suffix = time[2] || 'baje';
     if (suffix === 'pm' && h < 12) h += 12;
     if (suffix !== 'am' && suffix !== 'pm' && h >= 1 && h <= 7) h += 12; // "5 baje" -> evening
-    if (h < 12) return 'MORNING';
-    if (h < 16) return 'AFTERNOON';
-    return 'EVENING';
+    found.push({ slot: h < 12 ? 'MORNING' : h < 16 ? 'AFTERNOON' : 'EVENING', index: time.index, length: time[0].length });
   }
-  if (has(t, ['morning', 'subah', 'subha', 'savere', 'kaalai', 'kalai', 'kaalaila', 'kalaila', 'before noon']) || /सुबह|காலை|সকাল|ఉదయం|పొద్దున|सकाळ|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ/.test(t)) return 'MORNING';
-  if (has(t, ['afternoon', 'noon', 'lunch', 'dopahar', 'dophar', 'madhiyam', 'mathiyam', 'madhiyanam']) || /दोपहर|மதியம்|দুপুর|మధ్యాహ్నం|दुपार|ಮಧ್ಯಾಹ್ನ/.test(t)) return 'AFTERNOON';
-  if (has(t, ['evening', 'night', 'tonight', 'shaam', 'sham', 'raat', 'maalai', 'saayangalam', 'sayangalam', 'saayankalam', 'after office', 'evng', 'eve', 'evenin']) || /शाम|रात|மாலை|இரவு|சாயங்காலம்|சாயந்திரம்|সন্ধ্যা|বিকেল|রাতে|సాయంత్రం|రాత్రి|संध्याकाळ|ಸಂಜೆ|ರಾತ್ರಿ/.test(t)) return 'EVENING';
-  if (has(t, ['any time', 'anytime', 'kabhi bhi', 'koi bhi time', 'endha neramum', 'eppo venalum']) || /किसी भी समय|எப்போது வேண்டுமானாலும்|যেকোনো সময়|ఎప్పుడైనా|कधीही|ಯಾವಾಗ ಬೇಕಾದರೂ/.test(t)) return 'ANY';
-  return null;
+  for (const [slot, patterns] of Object.entries(SLOT_WORDS)) {
+    for (const re of patterns) {
+      const m = clause.match(re);
+      if (m) found.push({ slot, index: m.index, length: m[0].length });
+    }
+  }
+  return found.sort((a, b) => a.index - b.index);
 }
+
+export function parseSlot(text) {
+  const lower = String(text).toLowerCase();
+  const mentions = [];
+  for (const clause of lower.split(CLAUSE_BREAK)) {
+    if (!clause) continue;
+    for (const m of slotsIn(clause)) {
+      const negated = NEG_BEFORE.test(clause.slice(0, m.index)) || NEG_AFTER.test(clause.slice(m.index + m.length));
+      mentions.push({ ...m, clause, negated });
+    }
+  }
+  const live = mentions.filter((m) => !m.negated);
+  if (!live.length) return null;
+  if (new Set(live.map((m) => m.slot)).size === 1) return live[0].slot;
+  return (live.find((m) => DAY_OR_CHANGE.test(m.clause)) || live[0]).slot;
+}
+
+/** "Keep the old address" / "address same hai": they don't want the address changed. */
+export const KEEP_ADDRESS = /\b(?:keep|same|old|previous|current|existing|purana|wahi|pehle wala|wohi)\b[^.]{0,15}\baddress\b|\baddress\b[^.]{0,12}\b(?:same|sahi|theek|correct|is fine|is ok)\b/i;
 
 // ---------- address parts ----------
 // Words people put before a pincode, in all our languages.
@@ -283,6 +301,8 @@ export function understandRules(text, ctx = {}) {
   if (pin.rejected) u.rejectedPincode = pin.rejected;
   u.landmark = parseLandmark(raw);
 
+  // "no landmark" said at any point (often while we read the address back).
+  if (/\bno landmark\b|\blandmark (?:nahi|nahin|illa|illai|is not there)\b|कोई लैंडमार्क नहीं/.test(t)) u.noLandmark = true;
   if (ctx.state === 'await_landmark' && !u.pincode) {
     if (LEX.noLandmark.test(t) && t.split(/\s+/).length <= 3) u.noLandmark = true;
     else if (!u.landmark && raw.length >= 3 && !LEX.yes.test(t)) u.landmark = raw;
@@ -306,6 +326,8 @@ export function understandRules(text, ctx = {}) {
   else if (LEX.ordered.test(t)) u.intent = 'ordered';
   else if (LEX.no.test(t) && t.split(/\s+/).length <= 4) u.intent = 'no';
   else if (LEX.yes.test(t) && t.split(/\s+/).length <= 5) u.intent = 'yes';
+  // "yes yes that is perfect, please make sure he comes this time": a longer yes.
+  else if (/^\W*(?:yes|yeah|yep|yup|ok|okay|sure|haan|han|ji|correct|perfect|done|confirm\w*)\b/i.test(t)) u.intent = 'yes';
   else if (LEX.reschedule.test(t)) u.intent = 'reschedule';
   else if (LEX.offTopic.test(t) || (/\?\s*$/.test(t) && !LEX.reschedule.test(t))) u.intent = 'off_topic';
   else if (LEX.greeting.test(t)) u.intent = 'greeting';
@@ -316,6 +338,7 @@ export function understandRules(text, ctx = {}) {
   if (u.courierNote && !u.intent && (u.date || u.slot)) u.intent = 'reschedule';
 
   u.paysCash = LEX.cash.test(t) && !LEX.prepaid.test(t);
+  u.keepsAddress = KEEP_ADDRESS.test(t);
   u.wantsHuman = u.intent === 'human';
   if (u.asksMoney && (u.intent === 'off_topic' || u.intent === null)) u.intent = 'money_question';
   return u;

@@ -198,7 +198,11 @@ export function createMockTms(options = {}) {
       for (const url of t.webhooks) fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'ndr.created', data: e }) }).catch(() => {});
       return res.status(201).json(e);
     }
-    const template = seedEvents[t.events.length % seedEvents.length];
+    // Copy a seed NDR with the same reason, so the courier's remark matches the reason code
+    // (a remark saying "customer didn't order" on an "unreachable" NDR would mislead tests).
+    const sameReason = b.reason_code ? seedEvents.filter((x) => x.reason_code === b.reason_code) : [];
+    const pool = sameReason.length ? sameReason : seedEvents;
+    const template = pool[t.events.length % pool.length];
     const id = crypto.randomBytes(4).toString('hex').toUpperCase();
     const e = {
       ...structuredClone(template), ndr_id: `NDRS${id}`, awb: `DLVS${id}`,
