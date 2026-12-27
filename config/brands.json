@@ -14,7 +14,11 @@
       "hi",
       "hinglish",
       "ta",
-      "tanglish"
+      "tanglish",
+      "bn",
+      "te",
+      "mr",
+      "kn"
     ],
     "max_reschedule_days": 3,
     "voice_call": true

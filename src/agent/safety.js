@@ -57,8 +57,8 @@ export function guardReply(text, { allowed = false } = {}) {
 
 // ---------- 3. Opt-out ----------
 // A one-word "stop" (the whole message), or a clear opt-out phrase anywhere in it.
-const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|band karo|मैसेज मत करो|बंद करो|रोको|நிறுத்து|நிறுத்துங்கள்|niruthu|niruthunga)\s*[.!]*\s*$/i;
-const STOP_PHRASE_RE = /\b(stop (?:messaging|texting|calling|contacting|sending)|(?:don'?t|do not|never) (?:message|text|call|contact) me|unsubscribe|opt me out|remove my number|message(?:s)? mat (?:karo|bhejo)|msg mat karo|call mat karo|message band karo|(?:stop|message|msg)\s+bhejna\s+band\s+karo|bhejna band karo|messages? anuppa vendam)\b|मैसेज मत (?:करो|भेजो)|कॉल मत करो|மெசேஜ் அனுப்ப வேண்டாம்|தொடர்பு கொள்ள வேண்டாம்/i;
+const STOP_RE = /^\s*(stop|unsubscribe|opt[\s-]?out|band karo|मैसेज मत करो|बंद करो|रोको|நிறுத்து|நிறுத்துங்கள்|niruthu|niruthunga|বন্ধ করুন|বন্ধ করো|ఆపండి|ఆపు|थांबवा|बंद करा|ನಿಲ್ಲಿಸಿ)\s*[.!।]*\s*$/i;
+const STOP_PHRASE_RE = /\b(stop (?:messaging|texting|calling|contacting|sending)|(?:don'?t|do not|never) (?:message|text|call|contact) me|unsubscribe|opt me out|remove my number|message(?:s)? mat (?:karo|bhejo)|msg mat karo|call mat karo|message band karo|(?:stop|message|msg)\s+bhejna\s+band\s+karo|bhejna band karo|messages? anuppa vendam)\b|मैसेज मत (?:करो|भेजो)|कॉल मत करो|மெசேஜ் அனுப்ப வேண்டாம்|தொடர்பு கொள்ள வேண்டாம்|মেসেজ পাঠাবেন না|মেসেজ করবেন না|మెసేజ్ పంపవద్దు|మెసేజ్‌లు పంపవద్దు|मेसेज पाठवू नका|मेसेज करू नका|ಮೆಸೇಜ್ ಕಳುಹಿಸಬೇಡಿ|ಮೆಸೇಜ್ ಮಾಡಬೇಡಿ/i;
 export const isStop = (text) => STOP_RE.test(text || '') || STOP_PHRASE_RE.test(text || '');
 
 // ---------- 4. Abuse ----------

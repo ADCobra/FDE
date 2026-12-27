@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pay for your order (test)</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f6f5f1; color: #1d1d1b; }
+    main { max-width: 420px; margin: 40px auto; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #e4e1d8; border-radius: 12px; padding: 22px; }
+    .test { background: #fff8e1; color: #6b5300; border-radius: 8px; padding: 8px 12px; font-size: 13.5px; margin-bottom: 16px; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .muted { color: #6b6a64; margin: 0 0 18px; }
+    .amount { font-size: 34px; font-weight: 700; margin: 8px 0 18px; }
+    button { width: 100%; padding: 13px; font-size: 16px; border: 0; border-radius: 8px; background: #1f6b57; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .done { color: #1f6b57; font-weight: 600; font-size: 17px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="test">Test checkout. No money moves. A real payment provider would replace this page.</div>
+    <div class="card" id="card"><p class="muted">Loading…</p></div>
+  </main>
+<script>
+  const awb = location.pathname.split('/').pop();
+  const card = document.getElementById('card');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  async function load() {
+    const r = await fetch(`/api/pay/${encodeURIComponent(awb)}`);
+    if (!r.ok) { card.innerHTML = '<p>We couldn\'t find this order.</p>'; return; }
+    const o = await r.json();
+    if (o.paid) { card.innerHTML = `<h1>${esc(o.brand)}</h1><p class="done">Paid ✅ The courier will deliver on the next run.</p>`; return; }
+    card.innerHTML = `<h1>${esc(o.brand)}</h1><p class="muted">${o.item ? `${esc(o.item)} · ` : ''}Tracking no. ${esc(o.awb)}</p>
+      <div class="amount">₹${Number(o.amount).toLocaleString('en-IN')}</div>
+      <button id="pay">Pay ₹${Number(o.amount).toLocaleString('en-IN')} (test)</button>`;
+    document.getElementById('pay').onclick = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Paying…';
+      await fetch(`/api/pay/${encodeURIComponent(awb)}`, { method: 'POST' });
+      load();
+    };
+  }
+  load();
+</script>
+</body>
+</html>

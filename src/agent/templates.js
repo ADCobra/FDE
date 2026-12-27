@@ -5,6 +5,7 @@
 //
 // Placeholders: {greet} {brand} {awb} {amount} {date} {slot} {address}
 // {pincode} {landmarkLine} {minDate} {maxDate} {payLink} {menu} {name}
+import { INDIC_TEMPLATES, INDIC_SLOT_NAMES } from './templates-indic.js';
 import { formatDate } from '../util/time.js';
 
 const T = {
@@ -417,12 +418,16 @@ Object.assign(T, {
   },
 });
 
-const SLOT_NAMES = {
+export const SLOT_NAMES = {
   MORNING: { en: 'morning (9 AM–12 PM)', hinglish: 'subah (9–12 baje)', hi: 'सुबह (9–12 बजे)', ta: 'காலை (9–12 மணி)', tanglish: 'kaalai (9–12 mani)' },
   AFTERNOON: { en: 'afternoon (12–4 PM)', hinglish: 'dopahar (12–4 baje)', hi: 'दोपहर (12–4 बजे)', ta: 'மதியம் (12–4 மணி)', tanglish: 'madhiyam (12–4 mani)' },
   EVENING: { en: 'evening (4–8 PM)', hinglish: 'shaam (4–8 baje)', hi: 'शाम (4–8 बजे)', ta: 'மாலை (4–8 மணி)', tanglish: 'saayangalam (4–8 mani)' },
   ANY: { en: 'any time (9 AM–8 PM)', hinglish: 'kabhi bhi (9–8 baje)', hi: 'किसी भी समय (9–8 बजे)', ta: 'எந்த நேரமும் (9–8 மணி)', tanglish: 'endha neramum (9–8 mani)' },
 };
+
+// Bengali, Telugu, Marathi and Kannada wording lives in its own file (templates-indic.js).
+for (const [key, byLang] of Object.entries(INDIC_TEMPLATES)) if (T[key]) Object.assign(T[key], byLang);
+for (const [key, byLang] of Object.entries(INDIC_SLOT_NAMES)) if (SLOT_NAMES[key]) Object.assign(SLOT_NAMES[key], byLang);
 
 export const MENU_ORDER = ['reschedule', 'address', 'prepaid', 'rto'];
 

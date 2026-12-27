@@ -20,11 +20,17 @@
         <div class="menu-body">
           <button id="btnPoll">Check the TMS for new failed deliveries</button>
           <button id="btnTick">Send reminders that are due</button>
+          <button id="btnSellers">Seller settings (bot name, tone, sign-off)</button>
+          <button id="btnReports">Weekly seller reports</button>
           <button id="btnKill" class="danger">Pause all TMS updates</button>
+          <button id="btnLogout">Sign out</button>
         </div>
       </details>
     </div>
   </header>
+
+  <!-- Seller settings (brand voice) and weekly reports open in a dialog. -->
+  <dialog id="dlg"><form method="dialog" class="dlg-close"><button aria-label="Close">✕</button></form><div id="dlgBody"></div></dialog>
 
   <div class="paused-all" id="pausedAll" hidden>
     TMS updates are paused. The bot still talks to customers, but anything they agree to waits for you to approve it.
@@ -88,6 +94,7 @@
       </div>
       <div class="detail-actions">
         <a data-f="chatLink2" class="btn" target="_blank" title="Opens the chat as the customer sees it on their phone. You can type as the customer there.">Customer's view ↗</a>
+        <button data-a="sendNow" class="primary" hidden>Send now</button>
         <button data-a="takeover" class="primary">Take over chat</button>
         <button data-a="release">Hand back to bot</button>
         <button data-a="writeHeld" class="primary" hidden>Approve and save to TMS</button>

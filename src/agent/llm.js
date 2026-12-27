@@ -28,7 +28,7 @@ const SCHEMA = {
     is_abusive: { type: 'boolean' },
     asks_refund_or_discount: { type: 'boolean' },
     wants_human: { type: 'boolean' },
-    language: { type: 'string', enum: ['en', 'hi', 'hinglish', 'ta', 'tanglish'] },
+    language: { type: 'string', enum: ['en', 'hi', 'hinglish', 'ta', 'tanglish', 'bn', 'te', 'mr', 'kn'] },
   },
 };
 
@@ -214,7 +214,7 @@ export async function transcribeAudio({ audio, mime = 'audio/wav' }, fetchImpl =
         contents: [{
           role: 'user',
           parts: [
-            { text: 'This is a WhatsApp voice note from an Indian customer about a parcel delivery. Write down exactly what they say, in the language and script they speak (Hindi in Devanagari, Tamil in Tamil script, Hinglish in Latin letters, and so on). Output only the words. If there is no clear speech, output nothing.' },
+            { text: 'This is a WhatsApp voice note from an Indian customer about a parcel delivery. Write down exactly what they say, in the language and script they speak (Hindi and Marathi in Devanagari, Tamil, Bengali, Telugu and Kannada in their own scripts, Hinglish in Latin letters, and so on). Output only the words. If there is no clear speech, output nothing.' },
             { inline_data: { mime_type: mime, data: audio } },
           ],
         }],

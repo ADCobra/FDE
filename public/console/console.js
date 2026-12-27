@@ -4,14 +4,15 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (path, opts = {}) => {
   const res = await fetch(`/api/ops${path}`, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (res.status === 401) { location.href = '/login.html'; throw new Error('Please sign in'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
 };
 
 // ---------- plain words ----------
-const LANG = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish' };
-const SPEECH_LANG = { en: 'en-IN', hi: 'hi-IN', hinglish: 'hi-IN', ta: 'ta-IN', tanglish: 'ta-IN' };
+const LANG = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish', bn: 'Bengali', te: 'Telugu', mr: 'Marathi', kn: 'Kannada' };
+const SPEECH_LANG = { en: 'en-IN', hi: 'hi-IN', hinglish: 'hi-IN', ta: 'ta-IN', tanglish: 'ta-IN', bn: 'bn-IN', te: 'te-IN', mr: 'mr-IN', kn: 'kn-IN' };
 const REASON = { unreachable: "Couldn't reach customer", address: 'Address problem', cod: 'Cash not ready', later: 'Asked for a later day', refused: 'Refused at the door', not_ordered: 'Says they didn\'t order', other: 'Other' };
 const SLOT = { MORNING: 'morning', AFTERNOON: 'afternoon', EVENING: 'evening', ANY: 'any time' };
 
@@ -32,6 +33,7 @@ const inr = (n) => (n == null ? '–' : `${n < 0 ? '−' : ''}₹${Math.abs(Numb
 function stateOf(c) {
   const o = c.outcome_info || {};
   const type = typeof c.outcome === 'string' ? c.outcome : c.outcome?.type; // the list sends a string, one chat sends the object
+  if (c.status === 'scheduled') return [`First message goes out at ${clock(c.scheduled_for)} (quiet hours)`, 'quiet'];
   if (c.mode === 'human') return ['You\'re handling this', 'you'];
   if (o.held) return ['Customer agreed: waiting for your approval', 'you'];
   if (c.status === 'needs_human') return [o.no_reply ? 'No reply after a reminder' : 'Asked for a person', 'you'];
@@ -51,7 +53,7 @@ function stateOf(c) {
   return ['Waiting for a reply', ''];
 }
 const needsYou = (c) => stateOf(c)[1] === 'you';
-const isDone = (c) => !['active', 'needs_human'].includes(c.status) && c.mode !== 'human';
+const isDone = (c) => !['active', 'needs_human', 'scheduled'].includes(c.status) && c.mode !== 'human';
 
 // What the bot did, in words. Steps not listed here (each message, each HTTP try)
 // stay out of this list; they are in "Technical details".
@@ -59,6 +61,15 @@ const STEP = {
   ndr_received: ['Failed delivery came in from the TMS'],
   conversation_started: ['Bot sent the first message'],
   outcome_proposed: ['Bot asked the customer to confirm'],
+  scheduled_quiet_hours: ['Held back: quiet hours'],
+  scheduled_message_sent: ['First message sent after quiet hours'],
+  courier_note: ['Customer left a note for the courier'],
+  location_shared: ['Customer shared their location'],
+  photo_received: ['Customer sent a doorstep photo'],
+  voice_note: ['Customer sent a voice note'],
+  payment_received_test: ['Customer paid online (test)', 'ok'],
+  feedback: ['Customer rated the chat'],
+  delivery_day_reminder: ['Delivery-day reminder sent'],
   outcome_confirmed: ['Customer confirmed', 'ok'],
   tms_write_succeeded: ['Saved in the TMS', 'ok'],
   tms_write_reconciled: ['Saved in the TMS (checked after a lost reply)', 'ok'],
@@ -136,8 +147,20 @@ async function loadMetrics() {
     ['Saved in the TMS', `${m.tms_writes.succeeded} updates, ${m.tms_writes.reconciled_after_lost_response} checked after a lost reply`],
     ['Opted out / abusive / no reply', `${m.opted_out} / ${m.closed_abusive} / ${m.no_response}`],
   ];
+  const fb = m.feedback || {};
+  if (fb.up + fb.down) facts.push(['Customers who found it helpful', `${fb.up} of ${fb.up + fb.down} answers (👍)`]);
+  const ab = m.ab_test;
   const brands = m.by_brand || [];
   $('#numbers').innerHTML = `
+    <div class="charts">
+      <figure><figcaption>Deliveries saved per day (%)</figcaption>${lineChart(m.daily || [])}</figure>
+      <figure><figcaption>Saved, by why the delivery failed (%)</figcaption>${barChart(m.by_reason.map((r) => ({ label: REASON[r.reason] || r.reason, value: pctOf(r.rescued, r.contacted), note: `${r.rescued} of ${r.contacted}` })))}</figure>
+      <figure><figcaption>Saved, by brand (%)</figcaption>${barChart(brands.map((b) => ({ label: b.brand, value: b.rescued_pct, note: `${b.rescued} of ${b.contacted}` })))}</figure>
+      ${ab ? `<figure><figcaption>First-message test</figcaption>
+        <table><tr><th>Version</th><th>Sent</th><th>Saved</th></tr>
+        ${ab.variants.map((v) => `<tr><td>${v.variant === 'A' ? 'A: plain' : 'B: “please reply soon”'}</td><td>${v.contacted}</td><td>${v.rescued} (${v.rescued_pct}%)</td></tr>`).join('')}</table>
+        <p class="small">${ab.decided ? `Version ${ab.winner} saves more parcels, so most new chats now get it.` : `Customers are split 50/50 until each version has ${ab.min_per_variant} chats.`}</p></figure>` : ''}
+    </div>
     <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     <div>
       <h4>By brand</h4>
@@ -193,6 +216,36 @@ function renderList() {
 }
 
 // ---------- one chat ----------
+// ---------- charts (plain SVG, one colour; hover a point or bar for the exact numbers) ----------
+const pctOf = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
+function barChart(items) {
+  if (!items.length) return '<p class="empty">Nothing yet.</p>';
+  const rowH = 26;
+  const labelW = 150;
+  const w = 340;
+  const bars = items.map((it, i) => {
+    const y = i * rowH;
+    const bw = Math.max(2, (Math.min(100, it.value) / 100) * (w - labelW - 50));
+    return `<g><title>${esc(it.label)}: ${it.value}% saved (${esc(it.note)})</title>
+      <text x="0" y="${y + 17}" class="lbl">${esc(it.label.length > 22 ? `${it.label.slice(0, 21)}…` : it.label)}</text>
+      <rect x="${labelW}" y="${y + 6}" width="${bw}" height="14" rx="3" class="bar"/>
+      <text x="${labelW + bw + 6}" y="${y + 17}" class="val">${it.value}%</text>
+      <rect x="0" y="${y}" width="${w}" height="${rowH}" fill="transparent"/></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${w} ${items.length * rowH}" class="chart" role="img" aria-label="Bar chart">${bars}</svg>`;
+}
+function lineChart(days) {
+  if (days.length < 2) return `<p class="empty">${days.length ? `Today: ${days[0].rescued_pct}% saved (${days[0].rescued} of ${days[0].contacted}). The line appears after a second day.` : 'Nothing yet.'}</p>`;
+  const w = 340; const h = 140; const left = 30; const bottom = 20;
+  const x = (i) => left + (i / (days.length - 1)) * (w - left - 10);
+  const y = (v) => 8 + (1 - v / 100) * (h - bottom - 8);
+  const path = days.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.rescued_pct).toFixed(1)}`).join(' ');
+  const grid = [0, 50, 100].map((v) => `<line x1="${left}" x2="${w - 10}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${left - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${v}</text>`).join('');
+  const dots = days.map((d, i) => `<g><title>${day(d.day)}: ${d.rescued_pct}% saved (${d.rescued} of ${d.contacted})</title><circle cx="${x(i)}" cy="${y(d.rescued_pct)}" r="4" class="dot"/><circle cx="${x(i)}" cy="${y(d.rescued_pct)}" r="12" fill="transparent"/></g>`).join('');
+  const ends = [0, days.length - 1].map((i) => `<text x="${x(i)}" y="${h - 4}" class="axis" text-anchor="${i ? 'end' : 'start'}">${day(days[i].day)}</text>`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart" role="img" aria-label="Line chart of deliveries saved per day">${grid}<path d="${path}" class="line"/>${dots}${ends}</svg>`;
+}
+
 function renderSide(d) {
   const s = d.shipment;
   const items = (s.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}`).join(', ');
@@ -206,6 +259,7 @@ function renderSide(d) {
         <dt>Address</dt><dd>${esc(addr)}</dd>
         <dt>What happened</dt><dd>${esc(s.ndr.reasonText || REASON[d.reason])}${s.ndr.attempt > 1 ? ` (attempt ${s.ndr.attempt})` : ''}</dd>
         <dt>Tracking no.</dt><dd>${esc(d.awb)}</dd>
+        ${extras(d)}
       </dl>
     </section>
     <section><h3>What happened so far</h3>
@@ -217,6 +271,19 @@ function renderSide(d) {
       <pre>${esc(JSON.stringify({ draft: d.draft, outcome: d.outcome }, null, 2))}</pre>
       <button data-a="tmsState">Show the shipment as the TMS has it</button><pre data-f="tmsState" hidden></pre>
     </details></section>`;
+}
+
+/** Extra facts from the new features: courier note, pin, photo, payment, rating, test version. */
+function extras(d) {
+  const o = { ...(d.draft || {}), ...(d.outcome || {}) };
+  const rows = [];
+  if (o.courierNote) rows.push(['Note for courier', esc(o.courierNote)]);
+  if (o.geo) rows.push(['Map pin', `<a href="https://maps.google.com/?q=${o.geo.lat},${o.geo.lng}" target="_blank">Open in Maps ↗</a>`]);
+  if (o.photo) rows.push(['Doorstep photo', `<a href="/api/chat/${encodeURIComponent(d.id)}/photos/${esc(o.photo)}" target="_blank"><img class="thumb" src="/api/chat/${encodeURIComponent(d.id)}/photos/${esc(o.photo)}" alt="Doorstep photo"></a>`]);
+  if (d.paid_at) rows.push(['Payment', `Paid online (test), ${clock(d.paid_at)}`]);
+  if (d.feedback) rows.push(['Rating', d.feedback === 'up' ? '👍 helpful' : '👎 not helpful']);
+  if (d.variant) rows.push(['First message', d.variant === 'A' ? 'Version A (plain)' : 'Version B (“please reply soon”)']);
+  return rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
 }
 
 // One TMS update with every try behind it, tied together by its idempotency key.
@@ -242,6 +309,10 @@ function writeCard(w, timeline) {
 }
 
 const SENDER = { agent: 'Bot', customer: 'Customer', ops: 'You', system: '' };
+/** Message text with links clickable and doorstep photos shown. */
+const msgHtml = (text, id) => esc(text)
+  .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank">$1</a>')
+  .replace(/\[photo:([\w-]+\.(?:jpg|png))\]/g, (_, f) => `<img class="thumb" src="/api/chat/${encodeURIComponent(id)}/photos/${f}" alt="Photo">`);
 function renderDetail(d, { keepScroll = false } = {}) {
   const root = $('#detail');
   if (!root.querySelector('.detail-head') || root.dataset.id !== d.id) {
@@ -257,6 +328,7 @@ function renderDetail(d, { keepScroll = false } = {}) {
   $('[data-f=chatLink2]', root).href = `/chat/${encodeURIComponent(d.id)}`;
   const open = ['active', 'needs_human'].includes(d.status);
   $('[data-a=takeover]', root).hidden = d.mode === 'human' || !open;
+  $('[data-a=sendNow]', root).hidden = d.status !== 'scheduled';
   $('[data-a=release]', root).hidden = d.mode !== 'human';
   $('[data-f=paused]', root).hidden = d.mode !== 'human';
   $('[data-a=writeHeld]', root).hidden = !d.outcome?.held;
@@ -265,7 +337,7 @@ function renderDetail(d, { keepScroll = false } = {}) {
   $('[data-f=composer] input', root).title = d.mode === 'human' ? '' : 'Sending a message takes the chat over from the bot';
   const chat = $('[data-f=chat]', root);
   const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
-  chat.innerHTML = d.messages.map((m) => `<div class="msg ${esc(m.sender)}">${esc(m.text)}${m.sender === 'system' ? '' : `<small>${SENDER[m.sender] || m.sender} · ${clock(m.created_at)}</small>`}</div>`).join('');
+  chat.innerHTML = d.messages.map((m) => `<div class="msg ${esc(m.sender)}">${msgHtml(m.text, d.id)}${m.sender === 'system' ? '' : `<small>${SENDER[m.sender] || m.sender} · ${clock(m.created_at)}</small>`}</div>`).join('');
   if (!keepScroll || atBottom) chat.scrollTop = chat.scrollHeight;
   const tech = root.querySelector('.tech');
   const techOpen = tech?.open;
@@ -293,6 +365,7 @@ function bindDetail(root) {
     const id = selectedId;
     try {
       switch (btn.dataset.a) {
+        case 'sendNow': await api(`/conversations/${id}/send-now`, { method: 'POST' }); toast('First message sent'); break;
         case 'takeover': await api(`/conversations/${id}/takeover`, { method: 'POST', body: { by: 'ops' } }); toast('You have the chat. The bot is paused.'); break;
         case 'release': await api(`/conversations/${id}/release`, { method: 'POST' }); toast('The bot has the chat again'); break;
         case 'writeHeld': {
@@ -438,6 +511,60 @@ async function togglePause(next) {
   toast(r.paused ? 'TMS updates paused' : 'TMS updates resumed');
 }
 $('#btnKill').onclick = () => { closeMenus(); togglePause(!writesPaused); };
+$('#btnLogout').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login.html'; };
+
+// ---------- seller settings (brand voice) and weekly reports, in a dialog ----------
+const dlg = $('#dlg');
+$('#btnSellers').onclick = async () => {
+  closeMenus();
+  const brands = (await api('/brands')).filter((b) => b.id !== 'default');
+  $('#dlgBody').innerHTML = `<h2>Seller settings</h2>
+    <p class="small">How the assistant sounds for each seller's customers. Leave the name empty to keep "the delivery assistant".</p>
+    <form id="voiceForm" class="voice-form">
+      <label>Seller <select name="brand">${brands.map((b) => `<option value="${esc(b.id)}">${esc(b.display_name)}</option>`).join('')}</select></label>
+      <label>Assistant's name <input name="bot_name" maxlength="30" placeholder="e.g. Priya"></label>
+      <label>Tone <select name="tone"><option value="friendly">Friendly (Hi Kavya 👋)</option><option value="formal">Formal (Dear Kavya,)</option></select></label>
+      <label>Sign-off <input name="sign_off" maxlength="60" placeholder="e.g. Team Plum 💚"></label>
+      <p class="small" data-f="preview"></p>
+      <button class="primary">Save</button>
+    </form>`;
+  const f = $('#voiceForm');
+  const fill = () => {
+    const b = brands.find((x) => x.id === f.brand.value);
+    f.bot_name.value = b.bot_name || '';
+    f.tone.value = b.tone === 'formal' ? 'formal' : 'friendly';
+    f.sign_off.value = b.sign_off || '';
+    preview();
+  };
+  const preview = () => {
+    const greet = f.tone.value === 'formal' ? 'Dear Kavya,' : 'Hi Kavya 👋';
+    $('[data-f=preview]', f).textContent = `Preview: “${greet}${f.bot_name.value ? ` I'm ${f.bot_name.value}.` : ''} This is ${f.brand.selectedOptions[0].text}'s delivery assistant…${f.sign_off.value ? ` — ${f.sign_off.value}` : ''}”`;
+  };
+  f.brand.onchange = fill;
+  f.oninput = preview;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const saved = await api(`/brands/${encodeURIComponent(f.brand.value)}/voice`, { method: 'PUT', body: { bot_name: f.bot_name.value, tone: f.tone.value, sign_off: f.sign_off.value } });
+    Object.assign(brands.find((x) => x.id === f.brand.value), saved);
+    toast(`Saved for ${saved.display_name}. New chats use it.`);
+  };
+  fill();
+  dlg.showModal();
+};
+$('#btnReports').onclick = async () => {
+  closeMenus();
+  const m = await api('/metrics');
+  const brands = (m.by_brand || []).map((b) => b.brand);
+  $('#dlgBody').innerHTML = `<h2>Weekly seller reports</h2>
+    <p class="small">Every Monday at 9 AM each seller's report is written as an email into <code>data/outbox/</code>. Sending needs an email provider, which isn't set up yet.</p>
+    ${brands.length ? `<ul class="report-list">${brands.map((b) => `<li>${esc(b)} <a href="/api/ops/reports/weekly?brand=${encodeURIComponent(b)}" target="_blank">See this week's report ↗</a></li>`).join('')}</ul>` : '<p class="empty">No chats yet, so no reports.</p>'}
+    <button id="btnWriteEmails">Write this week's emails now</button>`;
+  $('#btnWriteEmails').onclick = async (e) => busy(e.target, async () => {
+    const r = await api('/reports/weekly/emails', { method: 'POST' });
+    toast(r.files.length ? `Wrote ${r.files.length} emails to data/outbox` : 'Nothing to write yet');
+  });
+  dlg.showModal();
+};
 $('#btnResume').onclick = () => togglePause(false);
 
 loadConfig().catch(console.error);

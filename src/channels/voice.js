@@ -16,6 +16,10 @@ const VOICES = {
   hi: { voice: 'Polly.Aditi', language: 'hi-IN' },
   ta: { voice: 'Google.ta-IN-Standard-A', language: 'ta-IN' },
   tanglish: { voice: 'Google.ta-IN-Standard-A', language: 'ta-IN' },
+  bn: { voice: 'Google.bn-IN-Standard-A', language: 'bn-IN' },
+  te: { voice: 'Google.te-IN-Standard-A', language: 'te-IN' },
+  mr: { voice: 'Google.mr-IN-Standard-A', language: 'mr-IN' },
+  kn: { voice: 'Google.kn-IN-Standard-A', language: 'kn-IN' },
 };
 
 const escapeXml = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));

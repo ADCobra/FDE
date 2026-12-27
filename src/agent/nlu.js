@@ -1,5 +1,6 @@
 // Rule-based understanding of one customer message, in English, Hindi,
-// Hinglish, Tamil and Tanglish. It is the fallback when no LLM is configured
+// Hinglish, Tamil and Tanglish, plus the everyday words of Bengali, Telugu,
+// Marathi and Kannada (yes/no, days, times, cancel, address, STOP). It is the fallback when no LLM is configured
 // (or the LLM fails), and it is always used for the deterministic parts:
 // STOP, pincodes, dates and time slots.
 //
@@ -21,45 +22,45 @@ function lexicon(latin, indic = []) {
 const LEX = {
   notOrdered: lexicon(
     ['never ordered', 'didn\'?t order', 'did not order', 'not my order', 'not ordered', 'no order', 'order nahi kiya', 'order hi nahi kiya', 'mera order nahi', 'order nahi hai', 'order pannala', 'order pannavillai', 'en order illa', 'order panala'],
-    ['ऑर्डर नहीं किया', 'आर्डर नहीं किया', 'मेरा ऑर्डर नहीं', 'ऑर्डर नहीं है', 'ஆர்டர் செய்யவில்லை', 'ஆர்டர் பண்ணல', 'என் ஆர்டர் இல்லை', 'ஆர்டர் செய்யல']),
+    ['ऑर्डर नहीं किया', 'आर्डर नहीं किया', 'मेरा ऑर्डर नहीं', 'ऑर्डर नहीं है', 'ஆர்டர் செய்யவில்லை', 'ஆர்டர் பண்ணல', 'என் ஆர்டர் இல்லை', 'ஆர்டர் செய்யல', 'অর্ডার করিনি', 'অর্ডার দিইনি', 'ఆర్డర్ చేయలేదు', 'ऑर्डर केली नाही', 'ऑर्डर केलेली नाही', 'ಆರ್ಡರ್ ಮಾಡಿಲ್ಲ']),
   cancel: lexicon(
     ['cancel\\w*', 'don\'?t want', 'do not want', 'not interested', 'no longer want', 'return it', 'send (?:it )?back', 'refuse\\w*', 'reject\\w*', 'nahi chahiye', 'nahin chahiye', 'nahi lena', 'nahi leni', 'mat bhejo', 'wapas bhej\\w*', 'wapas le\\w*', 'venam', 'vendam', 'veandam', 'thirupi', 'thiruppi', 'return pannunga', 'cancel pannunga'],
-    ['नहीं चाहिए', 'वापस भेज', 'वापस ले', 'रद्द', 'कैंसल', 'मत भेजो', 'வேண்டாம்', 'திருப்பி அனுப்பு', 'கேன்சல்', 'ரத்து']),
+    ['नहीं चाहिए', 'वापस भेज', 'वापस ले', 'रद्द', 'कैंसल', 'मत भेजो', 'வேண்டாம்', 'திருப்பி அனுப்பு', 'கேன்சல்', 'ரத்து', 'চাই না', 'লাগবে না', 'ফেরত পাঠান', 'বাতিল', 'నాకు వద్దు', 'ఆర్డర్ వద్దు', 'క్యాన్సిల్', 'తిరిగి పంపండి', 'नको आहे', 'परत पाठवा', 'ನನಗೆ ಬೇಡ', 'ಆರ್ಡರ್ ಬೇಡ', 'ರದ್ದು', 'ವಾಪಸ್ ಕಳುಹಿಸಿ']),
   prepaid: lexicon(
     ['online', 'upi', 'prepaid', 'pay now', 'paytm', 'g ?pay', 'google pay', 'phone ?pe', 'card', 'payment link', 'pay link', 'net ?banking', 'pay (?:by|with|via|through)', 'pay panren', 'pay pannuren', 'kattaren'],
-    ['ऑनलाइन', 'यूपीआई', 'प्रीपेड', 'ஆன்லைன', 'யுபிஐ', 'ப்ரீபெய்ட', 'பணம் செலுத்த']),
+    ['ऑनलाइन', 'यूपीआई', 'प्रीपेड', 'ஆன்லைன', 'யுபிஐ', 'ப்ரீபெய்ட', 'பணம் செலுத்த', 'অনলাইন', 'ఆన్‌లైన్', 'ఆన్లైన్', 'ಆನ್‌ಲೈನ್', 'ಆನ್ಲೈನ್']),
   address: lexicon(
     ['address', 'addr', 'location', 'pata', 'house', 'flat', 'h\\.? ?no', 'street', 'road', 'nagar', 'colony', 'sector', 'apartment\\w*', 'floor', 'lane', 'block', 'society', 'village', 'theru', 'salai', 'veedu', 'veetu'],
-    ['पता', 'मकान', 'गली', 'सेक्टर', 'नगर', 'रोड', 'कॉलोनी', 'முகவரி', 'தெரு', 'சாலை', 'நகர்', 'வீடு', 'மாடி']),
+    ['पता', 'मकान', 'गली', 'सेक्टर', 'नगर', 'रोड', 'कॉलोनी', 'முகவரி', 'தெரு', 'சாலை', 'நகர்', 'வீடு', 'மாடி', 'ঠিকানা', 'అడ్రస్', 'చిరునామా', 'पत्ता', 'ವಿಳಾಸ', 'ಅಡ್ರೆಸ್']),
   reschedule: lexicon(
     ['deliver\\w*', 'come', 'send', 'bring', 'reattempt', 're-attempt', 'again', 'resched\\w*', 'another day', 'available', 'dobara', 'phir se', 'bhej\\w*', 'aa jao', 'aana', 'de dena', 'de do', 'vaanga', 'vanga', 'kondu', 'kodunga', 'deliver pannunga'],
-    ['भेज', 'दोबारा', 'आ जाइए', 'आइए', 'दे दीजिए', 'डिलीवर', 'டெலிவரி', 'வாங்க', 'கொடுங்கள்', 'கொண்டு']),
+    ['भेज', 'दोबारा', 'आ जाइए', 'आइए', 'दे दीजिए', 'डिलीवर', 'டெலிவரி', 'வாங்க', 'கொடுங்கள்', 'கொண்டு', 'পাঠান', 'দিয়ে যান', 'ডেলিভারি', 'పంపండి', 'తీసుకురండి', 'డెలివరీ', 'पाठवा', 'आणा', 'डिलिव्हरी', 'ಕಳುಹಿಸಿ', 'ತನ್ನಿ', 'ಡೆಲಿವರಿ']),
   human: lexicon(
     ['agent', 'human', 'real person', 'person', 'executive', 'customer care', 'call me', 'talk to (?:someone|somebody|a person)', 'speak to', 'manager', 'supervisor', 'insaan', 'baat karni', 'baat karao', 'call karo'],
-    ['बात करनी', 'बात कराओ', 'एजेंट', 'कॉल करो', 'அதிகாரி', 'பேச வேண்டும்', 'அழைக்கவும்']),
+    ['बात करनी', 'बात कराओ', 'एजेंट', 'कॉल करो', 'அதிகாரி', 'பேச வேண்டும்', 'அழைக்கவும்', 'কথা বলতে চাই', 'মানুষের সাথে', 'మాట్లాడాలి', 'మనిషితో', 'बोलायचे आहे', 'बोलायचं आहे', 'ಮಾತನಾಡಬೇಕು', 'ಮನುಷ್ಯರ ಜೊತೆ']),
   yes: lexicon(
     ['yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'okk', 'sure', 'correct', 'confirm\\w*', 'right', 'done', 'fine', 'haan', 'han', 'haa', 'ha', 'ji', 'ji haan', 'theek hai', 'thik hai', 'sahi', 'sahi hai', 'bilkul', 'aama', 'aamaa', 'ama', 'seri', 'sari', 'yes da', 'k', 'sounds good', 'perfect', 'great', 'go ahead', 'works', 'alright', 'cool', 'chalega', 'chalo'],
-    ['हाँ', 'हां', 'जी', 'ठीक', 'सही', 'बिल्कुल', 'ஆமாம்', 'ஆம்', 'சரி', 'ஓகே', '👍', '👌', '✅']),
+    ['हाँ', 'हां', 'जी', 'ठीक', 'सही', 'बिल्कुल', 'ஆமாம்', 'ஆம்', 'சரி', 'ஓகே', '👍', '👌', '✅', 'হ্যাঁ', 'হাঁ', 'ঠিক আছে', 'অবশ্যই', 'అవును', 'సరే', 'ఓకే', '(?<![\\u0900-\\u097F])हो(?![\\u0900-\\u097F])', 'होय', 'ठीक आहे', 'ಹೌದು', 'ಸರಿ', 'ಓಕೆ']),
   no: lexicon(
     ['no', 'nope', 'nah', 'not correct', 'wrong', 'incorrect', 'nahi', 'nahin', 'na', 'galat', 'illa', 'illai', 'thappu'],
-    ['नहीं', 'ना', 'गलत', 'இல்லை', 'தவறு']),
+    ['नहीं', 'ना', 'गलत', 'இல்லை', 'தவறு', '(?<![\\u0980-\\u09FF])না(?![\\u0980-\\u09FF])', 'ভুল', 'కాదు', 'లేదు', 'వద్దు', 'తప్పు', 'नाही', 'नको', 'चूक', 'ಇಲ್ಲ', 'ಬೇಡ', 'ತಪ್ಪು']),
   ordered: lexicon(['i ordered', 'i did', 'my order', 'maine kiya', 'maine order kiya', 'naan order panninen'], ['मैंने किया', 'मैंने ऑर्डर किया', 'நான் ஆர்டர் செய்தேன்']),
-  greeting: lexicon(['hi', 'hello', 'hey', 'hii+', 'namaste', 'namaskar', 'vanakkam', 'good (?:morning|evening|afternoon)'], ['नमस्ते', 'வணக்கம்']),
+  greeting: lexicon(['hi', 'hello', 'hey', 'hii+', 'namaste', 'namaskar', 'vanakkam', 'good (?:morning|evening|afternoon)'], ['नमस्ते', 'வணக்கம்', 'নমস্কার', 'నమస్కారం', 'నమస్తే', 'नमस्कार', 'ನಮಸ್ಕಾರ']),
   offTopic: lexicon(['weather', 'cricket', 'match', 'score', 'movie', 'joke', 'poem', 'politics', 'news', 'recommend', '(?:good|best|accha|achha|nalla) (?:phone|mobile|laptop|tv)', 'who are you', 'what is your name', 'mausam', 'film', 'kaun jeeta'], ['मौसम', 'क्रिकेट', 'मैच', 'जीता', 'வானிலை', 'கிரிக்கெட்', 'மேட்ச்', 'ஜெயித்', 'படம்']),
   // "I'll pay cash after all": takes a customer back out of the prepaid flow.
-  cash: lexicon(['cash', 'cod', 'nakad', 'naqad', 'cash on delivery', 'kaasu', 'panam'], ['नकद', 'कैश', 'நேரடியாக பணம்', 'கேஷ்', 'ரொக்கம்']),
-  noLandmark: lexicon(['no landmark', 'none', 'nothing', 'nil', 'no', 'nahi', 'koi nahi', 'illa', 'illai', 'onnum illa'], ['कोई नहीं', 'नहीं', 'இல்லை', 'எதுவும் இல்லை']),
+  cash: lexicon(['cash', 'cod', 'nakad', 'naqad', 'cash on delivery', 'kaasu', 'panam'], ['नकद', 'कैश', 'நேரடியாக பணம்', 'கேஷ்', 'ரொக்கம்', 'নগদ', 'క్యాష్', 'నగదు', 'रोख', 'ನಗದು', 'ಕ್ಯಾಶ್']),
+  noLandmark: lexicon(['no landmark', 'none', 'nothing', 'nil', 'no', 'nahi', 'koi nahi', 'illa', 'illai', 'onnum illa'], ['कोई नहीं', 'नहीं', 'இல்லை', 'எதுவும் இல்லை', 'কিছু নেই', 'ఏమీ లేదు', 'काही नाही', 'ಏನೂ ಇಲ್ಲ']),
 };
 
 // ---------- dates ----------
 const WEEKDAYS = [
-  ['sunday', 'sun', 'ravivar', 'itvaar', 'itwar', 'रविवार', 'इतवार', 'ஞாயிறு', 'nyayiru', 'gnayiru'],
-  ['monday', 'mon', 'somvar', 'सोमवार', 'திங்கள்', 'thingal', 'thingakizhamai'],
-  ['tuesday', 'tue', 'tues', 'mangalvar', 'मंगलवार', 'செவ்வாய்', 'sevvai'],
-  ['wednesday', 'wed', 'budhvar', 'बुधवार', 'புதன்', 'budhan', 'puthan'],
-  ['thursday', 'thu', 'thurs', 'guruvar', 'veervar', 'brihaspativar', 'गुरुवार', 'वीरवार', 'வியாழன்', 'vyazhan', 'viyazhan'],
-  ['friday', 'fri', 'shukravar', 'शुक्रवार', 'வெள்ளி', 'velli'],
-  ['saturday', 'sat', 'shanivar', 'शनिवार', 'சனி', 'sani'],
+  ['sunday', 'sun', 'ravivar', 'itvaar', 'itwar', 'रविवार', 'इतवार', 'ஞாயிறு', 'nyayiru', 'gnayiru', 'রবিবার', 'ఆదివారం', 'ಭಾನುವಾರ'],
+  ['monday', 'mon', 'somvar', 'सोमवार', 'திங்கள்', 'thingal', 'thingakizhamai', 'সোমবার', 'సోమవారం', 'ಸೋಮವಾರ'],
+  ['tuesday', 'tue', 'tues', 'mangalvar', 'मंगलवार', 'मंगळवार', 'செவ்வாய்', 'sevvai', 'মঙ্গলবার', 'మంగళవారం', 'ಮಂಗಳವಾರ'],
+  ['wednesday', 'wed', 'budhvar', 'बुधवार', 'புதன்', 'budhan', 'puthan', 'বুধবার', 'బుధవారం', 'ಬುಧವಾರ'],
+  ['thursday', 'thu', 'thurs', 'guruvar', 'veervar', 'brihaspativar', 'गुरुवार', 'वीरवार', 'வியாழன்', 'vyazhan', 'viyazhan', 'বৃহস্পতিবার', 'గురువారం', 'ಗುರುವಾರ'],
+  ['friday', 'fri', 'shukravar', 'शुक्रवार', 'வெள்ளி', 'velli', 'শুক্রবার', 'శుక్రవారం', 'ಶುಕ್ರವಾರ'],
+  ['saturday', 'sat', 'shanivar', 'शनिवार', 'சனி', 'sani', 'শনিবার', 'శనివారం', 'ಶನಿವಾರ'],
 ];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -68,9 +69,9 @@ const has = (text, words) => words.some((w) => (/^[a-z]/i.test(w) ? new RegExp(`
 /** Resolves a delivery date mentioned in `text` relative to `today` ('YYYY-MM-DD'). */
 export function parseDate(text, today) {
   const t = text.toLowerCase();
-  if (has(t, ['day after tomorrow', 'day after', 'parso', 'parson', 'parsho', 'naalai marunaal', 'nalai marunaal', 'marunaal']) || /परसों|நாளை மறுநாள்|மறுநாள்/.test(t)) return addDays(today, 2);
-  if (has(t, ['tomorrow', 'tmrw', 'tmr', 'tomorow', 'tommorow', 'kal', 'naalai', 'nalai', 'nalaiku', 'naaliku', 'naalaiku']) || /कल|நாளை/.test(t)) return addDays(today, 1);
-  if (has(t, ['today', 'tonight', 'aaj', 'inniku', 'indru', 'innaiku']) || /आज|இன்று/.test(t)) return today;
+  if (has(t, ['day after tomorrow', 'day after', 'parso', 'parson', 'parsho', 'naalai marunaal', 'nalai marunaal', 'marunaal']) || /परसों|நாளை மறுநாள்|மறுநாள்|পরশু|ఎల్లుండి|परवा|ನಾಡಿದ್ದು/.test(t)) return addDays(today, 2);
+  if (has(t, ['tomorrow', 'tmrw', 'tmr', 'tomorow', 'tommorow', 'kal', 'naalai', 'nalai', 'nalaiku', 'naaliku', 'naalaiku']) || /कल|நாளை|আগামীকাল|(?<![\u0980-\u09FF])কাল|రేపు|उद्या|ನಾಳೆ/.test(t)) return addDays(today, 1);
+  if (has(t, ['today', 'tonight', 'aaj', 'inniku', 'indru', 'innaiku']) || /आज|இன்று|(?<![\u0980-\u09FF])আজ|ఈరోజు|ఈ రోజు|ఇవాళ|ಇಂದು|ಇವತ್ತು/.test(t)) return today;
   for (let d = 0; d < 7; d++) {
     if (has(t, WEEKDAYS[d])) {
       let diff = (d - weekday(today) + 7) % 7;
@@ -111,8 +112,8 @@ function buildDate(today, day, month, yearHint) {
 // split into clauses and take the slot from the last clause that isn't negated.
 // If the only slot mentioned is negated ("subah nahi"), return null so we ask again.
 // Found by the incident-playbook drill (docs/incident-playbook.md).
-const NEGATION = /\b(?:nahi|nahin|not|don'?t|illa|illai|vendam|venam)\b|नहीं|மாட்டேன்|இல்லை|வேண்டாம்/i;
-const CLAUSE_BREAK = /[,;.!?]|\b(?:but|lekin|par|magar|aana|aanaa)\b|लेकिन|पर|ஆனா|ஆனால்/i;
+const NEGATION = /\b(?:nahi|nahin|not|don'?t|illa|illai|vendam|venam)\b|नहीं|மாட்டேன்|இல்லை|வேண்டாம்|(?<![\u0980-\u09FF])না(?![\u0980-\u09FF])|নয়|వద్దు|కాదు|నాహి|नाही|नको|ಬೇಡ|ಇಲ್ಲ/i;
+const CLAUSE_BREAK = /[,;.!?।]|\b(?:but|lekin|par|magar|aana|aanaa)\b|लेकिन|पर|ஆனா|ஆனால்|কিন্তু|కానీ|पण|ಆದರೆ/i;
 export function parseSlot(text) {
   const lower = text.toLowerCase();
   if (!NEGATION.test(lower)) return parseSlotPlain(lower);
@@ -139,10 +140,10 @@ function parseSlotPlain(text) {
     if (h < 16) return 'AFTERNOON';
     return 'EVENING';
   }
-  if (has(t, ['morning', 'subah', 'subha', 'savere', 'kaalai', 'kalai', 'kaalaila', 'kalaila', 'before noon']) || /सुबह|காலை/.test(t)) return 'MORNING';
-  if (has(t, ['afternoon', 'noon', 'lunch', 'dopahar', 'dophar', 'madhiyam', 'mathiyam', 'madhiyanam']) || /दोपहर|மதியம்/.test(t)) return 'AFTERNOON';
-  if (has(t, ['evening', 'night', 'tonight', 'shaam', 'sham', 'raat', 'maalai', 'saayangalam', 'sayangalam', 'saayankalam', 'after office', 'evng', 'eve', 'evenin']) || /शाम|रात|மாலை|இரவு|சாயங்காலம்|சாயந்திரம்/.test(t)) return 'EVENING';
-  if (has(t, ['any time', 'anytime', 'kabhi bhi', 'koi bhi time', 'endha neramum', 'eppo venalum']) || /किसी भी समय|எப்போது வேண்டுமானாலும்/.test(t)) return 'ANY';
+  if (has(t, ['morning', 'subah', 'subha', 'savere', 'kaalai', 'kalai', 'kaalaila', 'kalaila', 'before noon']) || /सुबह|காலை|সকাল|ఉదయం|పొద్దున|सकाळ|ಬೆಳಿಗ್ಗೆ|ಬೆಳಗ್ಗೆ/.test(t)) return 'MORNING';
+  if (has(t, ['afternoon', 'noon', 'lunch', 'dopahar', 'dophar', 'madhiyam', 'mathiyam', 'madhiyanam']) || /दोपहर|மதியம்|দুপুর|మధ్యాహ్నం|दुपार|ಮಧ್ಯಾಹ್ನ/.test(t)) return 'AFTERNOON';
+  if (has(t, ['evening', 'night', 'tonight', 'shaam', 'sham', 'raat', 'maalai', 'saayangalam', 'sayangalam', 'saayankalam', 'after office', 'evng', 'eve', 'evenin']) || /शाम|रात|மாலை|இரவு|சாயங்காலம்|சாயந்திரம்|সন্ধ্যা|বিকেল|রাতে|సాయంత్రం|రాత్రి|संध्याकाळ|ಸಂಜೆ|ರಾತ್ರಿ/.test(t)) return 'EVENING';
+  if (has(t, ['any time', 'anytime', 'kabhi bhi', 'koi bhi time', 'endha neramum', 'eppo venalum']) || /किसी भी समय|எப்போது வேண்டுமானாலும்|যেকোনো সময়|ఎప్పుడైనా|कधीही|ಯಾವಾಗ ಬೇಕಾದರೂ/.test(t)) return 'ANY';
   return null;
 }
 

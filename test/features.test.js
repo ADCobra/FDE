@@ -238,3 +238,27 @@ test('console login: pages and API need the password', async () => {
     assert.notEqual((await fetch(`${b}/api/chat/nope`)).status, 401);
   } finally { s.close(); }
 });
+
+test('Bengali, Telugu, Marathi and Kannada: the bot switches and books', async () => {
+  const cases = [
+    ['bn', 'আগামীকাল সন্ধ্যায় দিয়ে যান', 'হ্যাঁ'],
+    ['te', 'రేపు సాయంత్రం పంపండి', 'అవును'],
+    ['mr', 'उद्या संध्याकाळी पाठवा', 'होय'],
+    ['kn', 'ನಾಳೆ ಸಂಜೆ ಕಳುಹಿಸಿ', 'ಹೌದು'],
+  ];
+  const script = { bn: /[\u0980-\u09FF]/, te: /[\u0C00-\u0C7F]/, mr: /[\u0900-\u097F]/, kn: /[\u0C80-\u0CFF]/ };
+  const free = tms.tenant.events.filter((e) => e.reason_code === 'CUSTOMER_NOT_REACHABLE' && !db.listConversations({ q: e.awb }).length);
+  for (const [i, [lang, when, yes]] of cases.entries()) {
+    const conv = await startChat(free[i].awb);
+    const confirm = await say(conv.id, when);
+    assert.equal(db.getConversation(conv.id).language, lang);
+    assert.match(confirm, script[lang], `${lang} reply is in ${lang} script`);
+    assert.match(confirm, /YES/);
+    const done = await say(conv.id, yes);
+    assert.match(done, /✅/);
+    assert.equal(db.getConversation(conv.id).outcome.slot, 'EVENING');
+  }
+  // STOP in each language
+  const { isStop } = await import('../src/agent/safety.js');
+  for (const s of ['বন্ধ করুন', 'ఆపండి', 'थांबवा', 'ನಿಲ್ಲಿಸಿ']) assert.ok(isStop(s), s);
+});

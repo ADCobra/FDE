@@ -4,13 +4,23 @@
 //   hinglish  Hindi written in Latin letters ("kal shaam ko bhej do")
 //   ta        Tamil in Tamil script
 //   tanglish  Tamil written in Latin letters ("naalai vaanga")
-// Script is decisive; for Latin text we count tell-tale words.
+//   bn        Bengali in Bengali script
+//   te        Telugu in Telugu script
+//   mr        Marathi in Devanagari (told apart from Hindi by common Marathi words)
+//   kn        Kannada in Kannada script
+// Script is decisive; for Latin text we count tell-tale words. Bengali, Telugu,
+// Marathi and Kannada typed in Latin letters are read as English for now.
 
-export const LANGUAGES = ['en', 'hi', 'hinglish', 'ta', 'tanglish'];
-export const LANGUAGE_NAMES = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish' };
+export const LANGUAGES = ['en', 'hi', 'hinglish', 'ta', 'tanglish', 'bn', 'te', 'mr', 'kn'];
+export const LANGUAGE_NAMES = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', tanglish: 'Tanglish', bn: 'Bengali', te: 'Telugu', mr: 'Marathi', kn: 'Kannada' };
 
 const TAMIL_SCRIPT = /[\u0B80-\u0BFF]/;
 const DEVANAGARI = /[\u0900-\u097F]/;
+const BENGALI_SCRIPT = /[\u0980-\u09FF]/;
+const TELUGU_SCRIPT = /[\u0C00-\u0C7F]/;
+const KANNADA_SCRIPT = /[\u0C80-\u0CFF]/;
+// Marathi and Hindi share Devanagari. These everyday Marathi words are not Hindi.
+const MARATHI_WORDS = /(?:^|[^\u0900-\u097F])(?:आहे|आहेत|नाही|नको|मला|माझा|माझी|माझे|उद्या|परवा|होय|करा|द्या|पाठवा|आणि|तुमच्या|तुमची|आम्ही|पाहिजे|संध्याकाळी|सकाळी|दुपारी|कधीही|बोलायचे|बोलायचं)(?:$|[^\u0900-\u097F])/;
 
 const HINGLISH_WORDS = new Set(('hai hain nahi nahin kal parso karo kar kardo kardena bhej bhejo bhejna kya mera meri mujhe ' +
   'haan han haa ji aap aapka ko mein ka ki ke dena dedo de chahiye bhai bhaiya theek thik accha acha abhi ' +
@@ -31,7 +41,10 @@ const ENGLISH_HINT = /\b(the|please|deliver|tomorrow|address|yes|no|want|order|m
 export function detectLanguage(text = '') {
   const t = String(text);
   if (TAMIL_SCRIPT.test(t)) return { lang: 'ta', confident: true };
-  if (DEVANAGARI.test(t)) return { lang: 'hi', confident: true };
+  if (BENGALI_SCRIPT.test(t)) return { lang: 'bn', confident: true };
+  if (TELUGU_SCRIPT.test(t)) return { lang: 'te', confident: true };
+  if (KANNADA_SCRIPT.test(t)) return { lang: 'kn', confident: true };
+  if (DEVANAGARI.test(t)) return { lang: MARATHI_WORDS.test(t) ? 'mr' : 'hi', confident: true };
   const words = t.toLowerCase().match(/[a-z]+/g) || [];
   if (!words.length) return { lang: null, confident: false };
   let hi = 0;
@@ -59,7 +72,8 @@ export function nextLanguage(current, text, allowed = LANGUAGES) {
 
 export function constrainLanguage(lang, allowed = LANGUAGES) {
   if (allowed.includes(lang)) return lang;
-  const fallbacks = { hinglish: ['hi', 'en'], hi: ['hinglish', 'en'], tanglish: ['ta', 'en'], ta: ['tanglish', 'en'], en: [] };
+  // If a seller hasn't switched a language on, use the closest one they have.
+  const fallbacks = { hinglish: ['hi', 'en'], hi: ['hinglish', 'en'], tanglish: ['ta', 'en'], ta: ['tanglish', 'en'], mr: ['hi', 'en'], bn: ['en'], te: ['en'], kn: ['en'], en: [] };
   for (const f of fallbacks[lang] || []) if (allowed.includes(f)) return f;
   return allowed.includes('en') ? 'en' : allowed[0];
 }
