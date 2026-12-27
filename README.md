@@ -19,7 +19,7 @@ npm run dev
 - **Ops console**: http://localhost:3000. It asks for a password: set `OPS_PASSWORD` in `.env`, or leave it empty and the app makes one up and prints `Console password: …` when it starts.
 - Click **Message next 5 customers**, pick a customer, then **Customer's view** to play the customer (type, tap a day, send a 🎤 voice note, a 📍 location or a 📷 photo).
 
-Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack.
+Offline? `npm run dev:mock` also starts `mock-tms/` on port 4010: a local copy of the sandbox (same paths, fields, error codes and date rules), seeded from the pilot pack. It keeps its own database file (`data/app-local-tms.db`), so its test chats never mix with the sandbox's.
 
 To turn on the LLM, set `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) or `ANTHROPIC_API_KEY` in `.env`. With both set, Gemini is used unless `LLM_PROVIDER=anthropic`. Without a key, the rule-based understanding is used and everything still works. The default Gemini model is `gemini-3.5-flash-lite`; change it with `GEMINI_MODEL`.
 

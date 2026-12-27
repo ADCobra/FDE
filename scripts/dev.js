@@ -1,7 +1,8 @@
 // Starts the app for local development: `npm run dev`.
 // By default the app talks to the hosted Dellivery TMS sandbox (TMS_BASE_URL in .env).
 // `npm run dev:mock` also starts the local copy of the sandbox (mock-tms/, seeded
-// from data/pilot-pack/) and points the app at it: handy offline.
+// from data/pilot-pack/) and points the app at it: handy offline. It uses its own
+// database file, data/app-local-tms.db (MOCK_DB_PATH to change it).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -21,4 +22,7 @@ process.on('SIGTERM', shutdown);
 
 console.log(useMock ? 'TMS: local mock on http://localhost:4010' : `TMS: ${process.env.TMS_BASE_URL}`);
 if (useMock) run('mock-tms', ['mock-tms/server.js']);
-setTimeout(() => run('app', ['src/server.js'], useMock ? { TMS_BASE_URL: 'http://localhost:4010' } : {}), useMock ? 800 : 0);
+// The local copy gets its own database file, so its chats never mix with the hosted sandbox's
+// (their shipments only exist in their own TMS).
+const mockEnv = { TMS_BASE_URL: 'http://localhost:4010', DB_PATH: process.env.MOCK_DB_PATH || 'data/app-local-tms.db' };
+setTimeout(() => run('app', ['src/server.js'], useMock ? mockEnv : {}), useMock ? 800 : 0);
