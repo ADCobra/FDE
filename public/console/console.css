@@ -217,3 +217,4 @@ dialog h2 { margin: 0 0 6px; font-family: var(--serif); font-size: 32px; letter-
 .avatar[data-tone="bad"] { background: var(--coral); color: var(--coral-ink); border-color: transparent; }
 .numbers-panel { scroll-margin-top: 84px; }
 .side button { white-space: normal; text-align: left; }
+.today-big .v { font-family: var(--serif); font-size: 96px; line-height: 1; color: var(--forest); margin: 22px 0 10px; letter-spacing: -0.02em; }

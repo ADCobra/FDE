@@ -261,7 +261,9 @@ function barChart(items) {
   return `<svg viewBox="0 0 ${w} ${items.length * rowH}" class="chart" style="max-width:${w}px" role="img" aria-label="Bar chart">${bars}</svg>`;
 }
 function lineChart(days) {
-  if (days.length < 2) return `<p class="empty">${days.length ? `Today: ${days[0].rescued_pct}% saved (${days[0].rescued} of ${days[0].contacted}). The line appears after a second day.` : 'Nothing yet.'}</p>`;
+  // One day only: show it as one big number; the line needs a second day.
+  if (days.length === 1) return `<div class="today-big"><div class="v">${days[0].rescued_pct}%</div><p class="small">saved today (${days[0].rescued} of ${days[0].contacted}). A line by day appears from the second day.</p></div>`;
+  if (!days.length) return '<p class="empty">Nothing yet.</p>';
   const w = 620; const h = 200; const left = 34; const bottom = 24;
   const x = (i) => left + (i / (days.length - 1)) * (w - left - 10);
   const y = (v) => 8 + (1 - v / 100) * (h - bottom - 8);
